@@ -17,6 +17,8 @@ import {
   AlignLeft,
   ArrowDownLeft,
   ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
   Columns2,
   ImagePlus,
   LayoutGrid,
@@ -51,6 +53,7 @@ import {
   type CardTextAlign,
 } from '../visualCraft.js';
 import { CardIcon } from './CardIcon.js';
+import { StructuredWidgetEditor } from './StructuredWidgetEditor.js';
 
 export interface StudioInspectorProps {
   host: WebStudioHost;
@@ -88,6 +91,7 @@ export function StudioInspector({
   const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const cardPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const [extractingLogo, setExtractingLogo] = useState(false);
+  const [effectsOpen, setEffectsOpen] = useState(false);
 
   const selectedCard: StudioCard | null =
     snapshot.selectedCardIds.length === 1
@@ -217,11 +221,11 @@ export function StudioInspector({
       </div>
 
       {/* Scrollable Calm Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-6">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-5">
         {mode === 'canvas' ? (
           <>
             {/* Section 1: Layout */}
-            <section className="space-y-3.5" aria-label="Layout settings">
+            <section className="space-y-3" aria-label="Layout settings">
               <div className="flex items-center justify-between">
                 <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>
                   Layout
@@ -230,27 +234,27 @@ export function StudioInspector({
                   type="button"
                   data-testid="btn-open-library-drawer"
                   onClick={onOpenLibrary}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer"
                   style={{ backgroundColor: well, color: fg }}
                 >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>Library</span>
+                  <LayoutGrid className="w-3 h-3" />
+                  <span>Browse 144</span>
                 </button>
               </div>
 
               {doc ? (
                 <>
-                  {/* Intent Picker */}
-                  <div className="space-y-1.5">
-                    <label htmlFor="studio-intent-select" className="text-[12px] font-medium" style={{ color: muted }}>
-                      Structure
+                  {/* Layout Style Picker */}
+                  <div className="space-y-1">
+                    <label htmlFor="studio-intent-select" className="text-[11.5px] font-medium" style={{ color: muted }}>
+                      Layout Style
                     </label>
                     <select
                       id="studio-intent-select"
                       data-testid="studio-intent-select"
                       value={doc.params.intent}
                       onChange={(e) => host.setIntent(e.target.value as LayoutIntent)}
-                      className="w-full h-9 px-2.5 rounded-lg text-[12.5px] font-medium outline-none cursor-pointer"
+                      className="w-full h-8 px-2.5 rounded-lg text-[12px] font-medium outline-none cursor-pointer"
                       style={{
                         backgroundColor: well,
                         color: fg,
@@ -265,9 +269,9 @@ export function StudioInspector({
                     </select>
                   </div>
 
-                  {/* Boxes Stepper */}
+                  {/* Cards Stepper */}
                   <div className="flex items-center justify-between">
-                    <span className="text-[12.5px] font-medium">Cards</span>
+                    <span className="text-[12px] font-medium">Cards</span>
                     <div
                       className="inline-flex items-center rounded-lg p-0.5"
                       style={{ backgroundColor: well, border: `1px solid ${border}` }}
@@ -277,7 +281,7 @@ export function StudioInspector({
                         data-testid="studio-boxes-minus"
                         disabled={doc.params.count <= 2}
                         onClick={() => host.setBoxCount(Math.max(2, doc.params.count - 1))}
-                        className="w-7 h-7 rounded-md text-sm font-medium cursor-pointer disabled:opacity-35"
+                        className="w-7 h-6 rounded-md text-sm font-medium cursor-pointer disabled:opacity-35"
                       >
                         −
                       </button>
@@ -292,73 +296,54 @@ export function StudioInspector({
                         data-testid="studio-boxes-plus"
                         disabled={doc.params.count >= 12}
                         onClick={() => host.setBoxCount(Math.min(12, doc.params.count + 1))}
-                        className="w-7 h-7 rounded-md text-sm font-medium cursor-pointer disabled:opacity-35"
+                        className="w-7 h-6 rounded-md text-sm font-medium cursor-pointer disabled:opacity-35"
                       >
                         +
                       </button>
                     </div>
                   </div>
 
-                  {/* Gutter Slider */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span style={{ color: muted }}>Spacing</span>
-                      <span className="font-mono text-[11.5px] tabular-nums">{Math.round(doc.params.gutterPt)}px</span>
+                  {/* Compact Spacing & Corners Row */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11.5px]">
+                        <span style={{ color: muted }}>Spacing</span>
+                        <span className="font-mono text-[11px] tabular-nums">{Math.round(doc.params.gutterPt)}px</span>
+                      </div>
+                      <input
+                        aria-label="Card spacing"
+                        type="range"
+                        min={0}
+                        max={36}
+                        step={1}
+                        value={Math.round(doc.params.gutterPt)}
+                        onChange={(e) => host.setGutter(Number(e.target.value), false)}
+                        onPointerUp={(e) => host.setGutter(Number(e.currentTarget.value), true)}
+                        className="studio-range w-full"
+                        style={{ color: fg }}
+                      />
                     </div>
-                    <input
-                      aria-label="Card spacing"
-                      type="range"
-                      min={0}
-                      max={36}
-                      step={1}
-                      value={Math.round(doc.params.gutterPt)}
-                      onChange={(e) => host.setGutter(Number(e.target.value), false)}
-                      onPointerUp={(e) => host.setGutter(Number(e.currentTarget.value), true)}
-                      className="studio-range w-full"
-                      style={{ color: fg }}
-                    />
-                  </div>
 
-                  {/* Corners + Squircle Pill */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span style={{ color: muted }}>Corners</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11.5px] tabular-nums">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11.5px]">
+                        <span style={{ color: muted }}>Roundness</span>
+                        <span className="font-mono text-[11px] tabular-nums">
                           {Math.round(doc.params.radiusPt)}px
                         </span>
-                        <button
-                          type="button"
-                          data-testid="btn-toggle-squircle"
-                          onClick={() =>
-                            host.setCornerStyle(
-                              snapshot.cornerStyle === 'squircle' ? 'rounded' : 'squircle'
-                            )
-                          }
-                          className="px-2 py-0.5 rounded-full text-[10.5px] font-medium transition-colors cursor-pointer"
-                          style={{
-                            backgroundColor:
-                              snapshot.cornerStyle === 'squircle' ? activeBg : well,
-                            color: snapshot.cornerStyle === 'squircle' ? activeFg : muted,
-                          }}
-                          title="Apple-style continuous superellipse corners"
-                        >
-                          Squircle
-                        </button>
                       </div>
+                      <input
+                        aria-label="Corner radius"
+                        type="range"
+                        min={0}
+                        max={32}
+                        step={1}
+                        value={Math.round(doc.params.radiusPt)}
+                        onChange={(e) => host.setRadius(Number(e.target.value), false)}
+                        onPointerUp={(e) => host.setRadius(Number(e.currentTarget.value), true)}
+                        className="studio-range w-full"
+                        style={{ color: fg }}
+                      />
                     </div>
-                    <input
-                      aria-label="Corner radius"
-                      type="range"
-                      min={0}
-                      max={32}
-                      step={1}
-                      value={Math.round(doc.params.radiusPt)}
-                      onChange={(e) => host.setRadius(Number(e.target.value), false)}
-                      onPointerUp={(e) => host.setRadius(Number(e.currentTarget.value), true)}
-                      className="studio-range w-full"
-                      style={{ color: fg }}
-                    />
                   </div>
                 </>
               ) : (
@@ -368,35 +353,23 @@ export function StudioInspector({
                   className="w-full py-2.5 rounded-lg text-[12.5px] font-semibold cursor-pointer"
                   style={{ backgroundColor: activeBg, color: activeFg }}
                 >
-                  Create Starter Bento
+                  Create Starter Layout
                 </button>
               )}
             </section>
 
             <hr style={{ borderColor: border }} />
 
-            {/* Section 2: Look (Backdrop, Grain, Accent + Logo Extractor, Typography, Surface Preset) */}
-            <section className="space-y-4" aria-label="Look and visual craft">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>
-                  Look
-                </h3>
-                <label className="inline-flex items-center gap-1.5 text-[11.5px] cursor-pointer" style={{ color: muted }}>
-                  <input
-                    type="checkbox"
-                    data-testid="toggle-film-grain"
-                    checked={snapshot.grainEnabled}
-                    onChange={(e) => host.setGrainEnabled(e.target.checked)}
-                    className="rounded accent-zinc-900 cursor-pointer"
-                  />
-                  <span>Film grain</span>
-                </label>
-              </div>
+            {/* Section 2: Style & Color */}
+            <section className="space-y-3.5" aria-label="Style and color">
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>
+                Style &amp; Color
+              </h3>
 
-              {/* Artboard Backdrop */}
+              {/* Background */}
               <div className="space-y-1.5">
-                <span className="text-[12px] font-medium" style={{ color: muted }}>
-                  Backdrop
+                <span className="text-[11.5px] font-medium" style={{ color: muted }}>
+                  Background
                 </span>
                 <div className="grid grid-cols-5 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
                   {BACKDROP_OPTIONS.map((opt) => {
@@ -530,11 +503,11 @@ export function StudioInspector({
                 </div>
               </div>
 
-              {/* Surface Preset */}
+              {/* Color Style */}
               {doc && (
                 <div className="space-y-1.5">
-                  <span className="text-[12px] font-medium" style={{ color: muted }}>
-                    Card Theme
+                  <span className="text-[11.5px] font-medium" style={{ color: muted }}>
+                    Color Style
                   </span>
                   <div className="grid grid-cols-3 gap-1">
                     {STYLE_PRESETS.map((preset) => {
@@ -558,107 +531,170 @@ export function StudioInspector({
                   </div>
                 </div>
               )}
-
-              {/* Wave 4 (#11): Hover Micro-Interaction FX */}
-              <div className="space-y-1.5">
-                <span className="text-[12px] font-medium" style={{ color: muted }}>
-                  Hover FX
-                </span>
-                <div className="grid grid-cols-4 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
-                  {HOVER_INTERACTION_OPTIONS.map((opt) => {
-                    const active = snapshot.hoverMode === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`hover-mode-${opt.id}`}
-                        onClick={() => host.setHoverMode(opt.id)}
-                        className="py-1.5 rounded-md text-[11px] font-medium transition-all cursor-pointer"
-                        style={{
-                          backgroundColor: active ? bg : 'transparent',
-                          color: active ? fg : muted,
-                          boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             </section>
 
             <hr style={{ borderColor: border }} />
 
-            {/* Section 3: Motion */}
-            <section className="space-y-2.5" aria-label="Motion settings">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>
-                  Motion
-                </h3>
-                {snapshot.activeAnimation && snapshot.activeAnimation.preset !== 'none' && (
-                  <div className="flex items-center gap-1">
+            {/* Section 3: Collapsible Effects & Motion (keeps default Canvas panel zero-scroll!) */}
+            <section className="space-y-3" aria-label="Effects and motion">
+              <button
+                type="button"
+                data-testid="btn-toggle-effects-motion"
+                onClick={() => setEffectsOpen((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 py-1 cursor-pointer text-left"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>
+                  {effectsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  <span>Effects &amp; Motion</span>
+                </span>
+                <span className="text-[10.5px] font-medium truncate" style={{ color: muted }}>
+                  {[
+                    snapshot.cornerStyle === 'squircle' ? 'Smooth' : 'Round',
+                    snapshot.grainEnabled ? 'Grain' : null,
+                    snapshot.hoverMode !== 'none' ? snapshot.hoverMode : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </button>
+
+              {effectsOpen && (
+                <div className="space-y-3.5 pt-1">
+                  {/* Smooth Corners & Subtle Grain Toggles */}
+                  <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      data-testid="btn-motion-replay"
-                      onClick={() => host.applyMotionPreset(snapshot.activeAnimation!.preset)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer"
+                      data-testid="btn-toggle-squircle"
+                      onClick={() =>
+                        host.setCornerStyle(
+                          snapshot.cornerStyle === 'squircle' ? 'rounded' : 'squircle'
+                        )
+                      }
+                      className="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer text-center"
+                      style={{
+                        backgroundColor:
+                          snapshot.cornerStyle === 'squircle' ? activeBg : well,
+                        color: snapshot.cornerStyle === 'squircle' ? activeFg : fg,
+                      }}
+                      title="Apple-style continuous curved corners"
+                    >
+                      Smooth Corners
+                    </button>
+                    <label
+                      className="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       style={{ backgroundColor: well, color: fg }}
                     >
-                      <Play className="w-3 h-3" />
-                      <span>Replay</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="btn-motion-clear"
-                      onClick={() => host.applyMotionPreset('none')}
-                      className="p-1 rounded-md cursor-pointer"
-                      style={{ color: muted }}
-                      title="Clear motion"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                    </button>
+                      <input
+                        type="checkbox"
+                        data-testid="toggle-film-grain"
+                        checked={snapshot.grainEnabled}
+                        onChange={(e) => host.setGrainEnabled(e.target.checked)}
+                        className="rounded accent-zinc-900 cursor-pointer"
+                      />
+                      <span>Subtle Grain</span>
+                    </label>
                   </div>
-                )}
-              </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
-                {ENTRANCE_ANIMATION_PRESETS.map((preset) => {
-                  const active = snapshot.activeAnimation?.preset === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      data-testid={`motion-${preset.id}`}
-                      onClick={() => host.applyMotionPreset(preset.id as EntranceAnimationPreset)}
-                      className="px-2.5 py-2 rounded-lg text-left transition-all cursor-pointer"
-                      style={{
-                        backgroundColor: active ? activeBg : well,
-                        color: active ? activeFg : fg,
-                      }}
-                    >
-                      <div className="text-[11.5px] font-semibold">{preset.label}</div>
-                      <div className="text-[10px] font-mono opacity-70 mt-0.5">
-                        {preset.durationSec}s · +{Math.round(preset.staggerSec * 1000)}ms
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                  {/* Hover Effect */}
+                  <div className="space-y-1.5">
+                    <span className="text-[11.5px] font-medium" style={{ color: muted }}>
+                      Hover Effect
+                    </span>
+                    <div className="grid grid-cols-4 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                      {HOVER_INTERACTION_OPTIONS.map((opt) => {
+                        const active = snapshot.hoverMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-testid={`hover-mode-${opt.id}`}
+                            onClick={() => host.setHoverMode(opt.id)}
+                            className="py-1.5 rounded-md text-[11px] font-medium transition-all cursor-pointer"
+                            style={{
+                              backgroundColor: active ? bg : 'transparent',
+                              color: active ? fg : muted,
+                              boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Entrance Animation */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11.5px] font-medium" style={{ color: muted }}>
+                        Entrance Animation
+                      </span>
+                      {snapshot.activeAnimation && snapshot.activeAnimation.preset !== 'none' && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            data-testid="btn-motion-replay"
+                            onClick={() => host.applyMotionPreset(snapshot.activeAnimation!.preset)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer"
+                            style={{ backgroundColor: well, color: fg }}
+                          >
+                            <Play className="w-3 h-3" />
+                            <span>Replay</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="btn-motion-clear"
+                            onClick={() => host.applyMotionPreset('none')}
+                            className="p-1 rounded-md cursor-pointer"
+                            style={{ color: muted }}
+                            title="Clear animation"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {ENTRANCE_ANIMATION_PRESETS.map((preset) => {
+                        const active = snapshot.activeAnimation?.preset === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            data-testid={`motion-${preset.id}`}
+                            onClick={() => host.applyMotionPreset(preset.id as EntranceAnimationPreset)}
+                            className="px-2.5 py-2 rounded-lg text-left transition-all cursor-pointer"
+                            style={{
+                              backgroundColor: active ? activeBg : well,
+                              color: active ? activeFg : fg,
+                            }}
+                          >
+                            <div className="text-[11.5px] font-semibold">{preset.label}</div>
+                            <div className="text-[10px] font-mono opacity-70 mt-0.5">
+                              {preset.durationSec}s · +{Math.round(preset.staggerSec * 1000)}ms
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
             </section>
           </>
         ) : selectedCard ? (
           <>
-            {/* CARD MODE — Calm, focused single-tile inspector */}
+            {/* CARD MODE — Calm, plain-English single-card editor */}
             <section className="space-y-3.5" aria-label="Card content">
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>
                 Content
               </h3>
 
-              {/* Clean Block Type Selector (9 Pro Bento Widgets — zero toolbar clutter) */}
-              <div className="space-y-1.5">
+              {/* Card Type Selector */}
+              <div className="space-y-1">
                 <label htmlFor="card-block-select" className="text-[11.5px] font-medium" style={{ color: muted }}>
-                  Widget Type
+                  Card Type
                 </label>
                 <select
                   id="card-block-select"
@@ -667,7 +703,7 @@ export function StudioInspector({
                   onChange={(e) =>
                     host.setCardBlockType(selectedCard.id, e.target.value as CardBlockType)
                   }
-                  className="w-full h-9 px-2.5 rounded-lg text-[12.5px] font-medium outline-none cursor-pointer"
+                  className="w-full h-8 px-2.5 rounded-lg text-[12px] font-medium outline-none cursor-pointer"
                   style={{
                     backgroundColor: well,
                     color: fg,
@@ -743,10 +779,18 @@ export function StudioInspector({
                 </div>
               )}
 
-              {/* Eyebrow Kicker */}
+              {/* Structured Plain-English Inputs for the Active Card Type */}
+              <StructuredWidgetEditor
+                card={selectedCard}
+                isDarkTheme={isDarkTheme}
+                onChangeText={(nextText) => host.updateCardText(selectedCard.id, nextText)}
+                onRequestPhotoUpload={() => cardPhotoInputRef.current?.click()}
+              />
+
+              {/* Small Label (formerly Eyebrow Kicker) */}
               <div className="space-y-1">
-                <label htmlFor="card-kicker-input" className="text-[11.5px] font-medium" style={{ color: muted }}>
-                  Eyebrow Kicker
+                <label htmlFor="card-kicker-input" className="text-[11px] font-medium" style={{ color: muted }}>
+                  Small Label (optional)
                 </label>
                 <input
                   id="card-kicker-input"
@@ -754,7 +798,7 @@ export function StudioInspector({
                   type="text"
                   value={selectedCard.kicker ?? ''}
                   onChange={(e) => host.setCardKicker(selectedCard.id, e.target.value)}
-                  placeholder="e.g. 01 / OVERVIEW"
+                  placeholder="e.g. LAUNCH 2.0"
                   className="w-full h-8 px-2.5 rounded-lg text-[12px] outline-none"
                   style={{
                     backgroundColor: well,
@@ -835,13 +879,13 @@ export function StudioInspector({
                 Appearance
               </h3>
 
-              {/* Surface Treatment */}
+              {/* Surface Treatment — plain-English labels */}
               <div className="grid grid-cols-4 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
                 {(
                   [
-                    ['solid', 'Flat'],
-                    ['sheen', 'Sheen'],
-                    ['mesh', 'Mesh'],
+                    ['solid', 'Solid'],
+                    ['sheen', 'Glow'],
+                    ['mesh', 'Gradient'],
                     ['glass', 'Glass'],
                   ] as ReadonlyArray<[CardSurfaceTreatment, string]>
                 ).map(([surf, label]) => {
@@ -893,10 +937,10 @@ export function StudioInspector({
                 </div>
               </div>
 
-              {/* Shape Kind */}
+              {/* Shape */}
               <div className="space-y-1.5">
                 <span className="text-[11.5px] font-medium" style={{ color: muted }}>
-                  Contour
+                  Shape
                 </span>
                 <div className="grid grid-cols-3 gap-1">
                   {CELL_SHAPE_KINDS.map((kind) => {
@@ -1001,12 +1045,15 @@ export function StudioInspector({
               <button
                 type="button"
                 data-testid="card-action-delete"
-                onClick={() => host.deleteCardAndReflow(selectedCard.id)}
+                onClick={() => {
+                  host.deleteCardAndReflow(selectedCard.id);
+                  onToast('Card removed · Press Ctrl+Z to undo.');
+                }}
                 className="w-full py-2 rounded-lg text-[11.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer text-red-500"
                 style={{ backgroundColor: well }}
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete Card & Reflow</span>
+                <span>Remove Card</span>
               </button>
               <p className="text-[11px] leading-relaxed" style={{ color: muted }}>
                 Tip: Drag the move handle on any tile onto another card to swap their contents.

@@ -473,7 +473,7 @@ export function StudioCanvas({
           <span>{Math.round(fittedArtboard.scale * 100)}%</span>
         </div>
         <span className="hidden md:inline opacity-80">
-          Double-click to edit · Drag handle to swap tiles · Ctrl+V to paste image
+          Click a card to edit · Drag edges to resize · Ctrl+V to paste image
         </span>
       </div>
 

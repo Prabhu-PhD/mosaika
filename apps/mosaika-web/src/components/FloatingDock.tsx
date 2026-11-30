@@ -54,7 +54,7 @@ export function FloatingDock({
         type="button"
         data-testid="dock-btn-shuffle"
         onClick={() => host.randomizeSeed()}
-        title="Shuffle layout variation (Space)"
+        title={`Shuffle layout variation (Space) · Seed ${seedCode}`}
         className="h-8 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90"
         style={{
           backgroundColor: isDarkTheme ? '#F4F4F5' : '#18181B',
@@ -199,13 +199,6 @@ export function FloatingDock({
           {snapshot.slides.length > 1 ? `${snapshot.slides.length} Slides` : '+ Slide'}
         </span>
       </button>
-
-      <span
-        className="hidden lg:inline-block px-2 font-mono text-[10.5px] opacity-55 tabular-nums"
-        title="Deterministic seed code"
-      >
-        {seedCode}
-      </span>
     </div>
   );
 }

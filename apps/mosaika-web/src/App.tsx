@@ -3,18 +3,17 @@ import { MosaikaLogo } from '@bento/ui';
 import {
   Check,
   Download,
-  LayoutGrid,
   Link2,
   Moon,
   Redo2,
   Sparkles,
   Sun,
   Undo2,
+  X,
 } from 'lucide-react';
 import { ExportModal } from './components/ExportModal.js';
 import { FloatingDock } from './components/FloatingDock.js';
-import { LibraryDrawer } from './components/LibraryDrawer.js';
-import { RemixModal } from './components/RemixModal.js';
+import { RemixModal, type TemplatesModalTab } from './components/RemixModal.js';
 import { SlideFilmstrip } from './components/SlideFilmstrip.js';
 import { StudioCanvas } from './components/StudioCanvas.js';
 import { StudioInspector } from './components/StudioInspector.js';
@@ -40,9 +39,30 @@ export function App() {
   const [showGridOverlay, setShowGridOverlay] = useState(false);
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [exportOpen, setExportOpen] = useState(false);
-  const [libraryOpen, setLibraryOpen] = useState(false);
-  const [remixOpen, setRemixOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templatesTab, setTemplatesTab] = useState<TemplatesModalTab>('showcases');
+  const [welcomeDismissed, setWelcomeDismissed] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem('mosaika_welcome_dismissed_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [shareCopied, setShareCopied] = useState(false);
+
+  const dismissWelcome = useCallback(() => {
+    setWelcomeDismissed(true);
+    try {
+      window.localStorage.setItem('mosaika_welcome_dismissed_v1', '1');
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  const openTemplates = useCallback((initial: TemplatesModalTab) => {
+    setTemplatesTab(initial);
+    setTemplatesOpen(true);
+  }, []);
   const [toast, setToast] = useState<string | null>(null);
 
   const [widthInput, setWidthInput] = useState(String(snapshot.canvasWidth));
@@ -83,14 +103,14 @@ export function App() {
       if (isEditingText) return;
       if (e.key === 'g' || e.key === 'G') {
         setShowGridOverlay((prev) => !prev);
-      } else if (e.code === 'Space' && !exportOpen && !libraryOpen && !remixOpen) {
+      } else if (e.code === 'Space' && !exportOpen && !templatesOpen) {
         e.preventDefault();
         host.randomizeSeed();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exportOpen, host, libraryOpen, remixOpen]);
+  }, [exportOpen, host, templatesOpen]);
 
   // Global Ctrl+V Clipboard Image Paste into selected card (#17)
   useEffect(() => {
@@ -191,24 +211,13 @@ export function App() {
 
           <button
             type="button"
-            data-testid="topbar-btn-library"
-            onClick={() => setLibraryOpen(true)}
-            className="h-8 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            style={{ backgroundColor: well, color: fg }}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" style={{ color: muted }} />
-            <span>Library</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="topbar-btn-remix"
-            onClick={() => setRemixOpen(true)}
+            data-testid="topbar-btn-templates"
+            onClick={() => openTemplates('showcases')}
             className="h-8 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             style={{ backgroundColor: well, color: fg }}
           >
             <Sparkles className="w-3.5 h-3.5" style={{ color: snapshot.brandAccentHex }} />
-            <span>Remix</span>
+            <span>Templates</span>
           </button>
         </div>
 
@@ -391,9 +400,59 @@ export function App() {
           host={host}
           snapshot={snapshot}
           isDarkTheme={isDark}
-          onOpenLibrary={() => setLibraryOpen(true)}
+          onOpenLibrary={() => openTemplates('layouts')}
           onToast={showToast}
         />
+
+        {/* Gentle First-Time Onboarding Pill (dismissible, centered over artboard) */}
+        {!welcomeDismissed && !toast && (
+          <div
+            data-testid="welcome-guide-pill"
+            className="fixed top-[62px] left-1/2 md:left-[calc(50%-148px)] -translate-x-1/2 z-30 flex items-center gap-2 pl-3.5 pr-2 py-1.5 rounded-full text-[11.5px] shadow-md max-w-[92vw]"
+            style={{
+              backgroundColor: isDark ? 'rgba(20, 22, 27, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+              backdropFilter: 'blur(12px)',
+              border: `1px solid ${border}`,
+              color: fg,
+            }}
+          >
+            <span style={{ color: muted }}>Click any card to edit, or start from</span>
+            <button
+              type="button"
+              data-testid="welcome-btn-templates"
+              onClick={() => {
+                dismissWelcome();
+                openTemplates('showcases');
+              }}
+              className="font-semibold underline underline-offset-2 cursor-pointer"
+              style={{ color: fg }}
+            >
+              Templates
+            </button>
+            <span style={{ color: muted }}>or</span>
+            <button
+              type="button"
+              data-testid="welcome-btn-notes"
+              onClick={() => {
+                dismissWelcome();
+                openTemplates('notes');
+              }}
+              className="font-semibold underline underline-offset-2 cursor-pointer"
+              style={{ color: fg }}
+            >
+              Paste Notes
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss tip"
+              data-testid="welcome-btn-dismiss"
+              onClick={dismissWelcome}
+              className="w-5 h-5 rounded-full inline-flex items-center justify-center cursor-pointer opacity-60 hover:opacity-100"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
 
         {/* Quiet Floating Toast */}
         {toast && (
@@ -411,21 +470,14 @@ export function App() {
         )}
       </main>
 
-      <LibraryDrawer
-        open={libraryOpen}
+      <RemixModal
+        open={templatesOpen}
+        initialTab={templatesTab}
         host={host}
         snapshot={snapshot}
         isDarkTheme={isDark}
-        onClose={() => setLibraryOpen(false)}
-        onToast={showToast}
-      />
-
-      <RemixModal
-        open={remixOpen}
-        host={host}
-        isDarkTheme={isDark}
         onThemeSync={(nextDark) => setTheme(nextDark ? 'dark' : 'light')}
-        onClose={() => setRemixOpen(false)}
+        onClose={() => setTemplatesOpen(false)}
         onToast={showToast}
       />
 

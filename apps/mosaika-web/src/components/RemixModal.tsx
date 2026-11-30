@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileText, Sparkles, Wand2, X } from 'lucide-react';
+import type { BentoTemplate, LayoutIntent, RectPt, SavedBentoBlueprint } from '@bento/contract';
+import {
+  buildCellRenderSpecs,
+  getTemplatesByIntent,
+  instantiateSavedBlueprint,
+  LAYOUT_INTENTS,
+  previewTemplateLayout,
+} from '@bento/core';
+import { Bookmark, FileText, LayoutGrid, Sparkles, Wand2, X } from 'lucide-react';
 import {
   parseNotesToBentoPlan,
   SAMPLE_NOTE_PROMPTS,
@@ -9,11 +17,15 @@ import {
   type ShowcaseCategory,
   type StudioShowcase,
 } from '../showcases.js';
-import type { WebStudioHost } from '../studioHost.js';
+import type { StudioSnapshot, WebStudioHost } from '../studioHost.js';
+
+export type TemplatesModalTab = 'showcases' | 'notes' | 'layouts';
 
 interface RemixModalProps {
   open: boolean;
+  initialTab?: TemplatesModalTab;
   host: WebStudioHost;
+  snapshot: StudioSnapshot;
   isDarkTheme: boolean;
   onThemeSync: (isDark: boolean) => void;
   onClose: () => void;
@@ -29,6 +41,8 @@ const CATEGORIES: ReadonlyArray<'All' | ShowcaseCategory> = [
   'Print',
 ];
 
+const PREVIEW_RECT: RectPt = { left: 0, top: 0, width: 864, height: 486 };
+
 function formatIntentLabel(intent: string): string {
   return intent
     .split('-')
@@ -36,17 +50,103 @@ function formatIntentLabel(intent: string): string {
     .join(' ');
 }
 
+function BlueprintPreviewSvg({
+  cells,
+  anchorRect,
+  isZeroGutter,
+  isDarkTheme,
+}: {
+  cells: ReadonlyArray<{ slotId: string; rect: RectPt; role: string; svgPath?: string }>;
+  anchorRect: RectPt;
+  isZeroGutter: boolean;
+  isDarkTheme: boolean;
+}) {
+  const viewW = 144;
+  const viewH = 84;
+  const pad = 6;
+  const scale = Math.min(
+    (viewW - pad * 2) / anchorRect.width,
+    (viewH - pad * 2) / anchorRect.height
+  );
+  const drawW = anchorRect.width * scale;
+  const drawH = anchorRect.height * scale;
+  const ox = pad + (viewW - pad * 2 - drawW) / 2;
+  const oy = pad + (viewH - pad * 2 - drawH) / 2;
+  const fillCol = isDarkTheme ? '#E4E4E7' : '#18181B';
+  const strokeCol = isDarkTheme ? 'rgba(255,255,255,0.22)' : 'rgba(24,24,27,0.22)';
+
+  return (
+    <svg viewBox={`0 0 ${viewW} ${viewH}`} className="w-full h-full block" aria-hidden="true">
+      {cells.map((cell) => {
+        const x = ox + (cell.rect.left - anchorRect.left) * scale;
+        const y = oy + (cell.rect.top - anchorRect.top) * scale;
+        const w = Math.max(3, cell.rect.width * scale);
+        const h = Math.max(3, cell.rect.height * scale);
+        const opacity = cell.role === 'hero' ? 0.24 : 0.1;
+
+        if (cell.svgPath) {
+          return (
+            <path
+              key={cell.slotId}
+              d={cell.svgPath}
+              transform={`translate(${x} ${y}) scale(${scale})`}
+              fill={fillCol}
+              fillOpacity={opacity}
+              stroke={strokeCol}
+              strokeWidth={0.8}
+              vectorEffect="non-scaling-stroke"
+            />
+          );
+        }
+
+        return (
+          <rect
+            key={cell.slotId}
+            x={x}
+            y={y}
+            width={w}
+            height={h}
+            rx={isZeroGutter ? 0 : 2.5}
+            fill={fillCol}
+            fillOpacity={opacity}
+            stroke={strokeCol}
+            strokeWidth={0.8}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+/**
+ * Unified plain-English "Templates" hub combining:
+ * 1. Starter Designs (12 pre-filled showcases)
+ * 2. Paste Notes (Markdown/bullet notes -> auto-bento)
+ * 3. Empty Layouts (144 curated Swiss blueprints + My Saved)
+ */
 export function RemixModal({
   open,
+  initialTab = 'showcases',
   host,
+  snapshot,
   isDarkTheme,
   onThemeSync,
   onClose,
   onToast,
 }: RemixModalProps) {
-  const [tab, setTab] = useState<'showcases' | 'notes'>('showcases');
+  const [tab, setTab] = useState<TemplatesModalTab>(initialTab);
   const [category, setCategory] = useState<'All' | ShowcaseCategory>('All');
   const [notesText, setNotesText] = useState<string>(SAMPLE_NOTE_PROMPTS[0]!.markdown);
+  const [layoutIntentTab, setLayoutIntentTab] = useState<LayoutIntent | '__saved__'>(
+    snapshot.activeDoc?.params.intent ?? 'executive-brief'
+  );
+  const [saveName, setSaveName] = useState('');
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+    }
+  }, [initialTab, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -67,6 +167,11 @@ export function RemixModal({
 
   const liveNotesPlan = useMemo(() => parseNotesToBentoPlan(notesText), [notesText]);
 
+  const emptyLayouts = useMemo(() => {
+    if (!open || tab !== 'layouts' || layoutIntentTab === '__saved__') return [];
+    return getTemplatesByIntent(layoutIntentTab);
+  }, [open, tab, layoutIntentTab]);
+
   if (!open) return null;
 
   const surface = isDarkTheme ? '#131419' : '#FFFFFF';
@@ -81,7 +186,7 @@ export function RemixModal({
     const { isDark } = host.applyShowcase(showcase);
     onThemeSync(isDark);
     onClose();
-    onToast(`Loaded "${showcase.name}" showcase.`);
+    onToast(`Loaded "${showcase.name}" template.`);
   };
 
   const handleGenerateFromNotes = () => {
@@ -89,8 +194,29 @@ export function RemixModal({
     const applied = host.applyNotesPlan(liveNotesPlan);
     if (applied) {
       onClose();
-      onToast(`Generated ${liveNotesPlan.cards.length}-card bento from notes.`);
+      onToast(`Created ${liveNotesPlan.cards.length}-card layout from your notes.`);
     }
+  };
+
+  const handleSaveCurrent = () => {
+    const saved = host.saveCurrentBlueprint(saveName);
+    if (saved) {
+      setSaveName('');
+      setLayoutIntentTab('__saved__');
+      onToast(`Saved "${saved.name}" to My Saved.`);
+    }
+  };
+
+  const handlePickTemplate = (tpl: BentoTemplate) => {
+    host.applyTemplate(tpl);
+    onClose();
+    onToast(`Applied "${tpl.name}" layout.`);
+  };
+
+  const handlePickSaved = (bp: SavedBentoBlueprint) => {
+    host.applySavedBlueprint(bp);
+    onClose();
+    onToast(`Loaded "${bp.name}".`);
   };
 
   return (
@@ -102,9 +228,9 @@ export function RemixModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Remix Studio"
+        aria-label="Templates"
         data-testid="remix-modal"
-        className="w-full max-w-[860px] max-h-[86vh] rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-[900px] max-h-[86vh] rounded-2xl flex flex-col overflow-hidden shadow-2xl"
         style={{
           backgroundColor: surface,
           color: fg,
@@ -112,9 +238,9 @@ export function RemixModal({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Serene Modal Header */}
+        {/* Serene Unified Header */}
         <div
-          className="px-5 py-4 flex items-center justify-between gap-4 shrink-0"
+          className="px-5 py-4 flex items-center justify-between gap-4 flex-wrap shrink-0"
           style={{ borderBottom: `1px solid ${border}` }}
         >
           <div className="flex items-center gap-3">
@@ -126,15 +252,15 @@ export function RemixModal({
             </span>
             <div>
               <h2 className="text-[15px] font-semibold tracking-tight leading-tight">
-                Remix Studio
+                Templates &amp; Layouts
               </h2>
               <p className="text-[11.5px]" style={{ color: muted }}>
-                Start from a crafted showcase or paste raw notes to auto-compose a grid.
+                Pick a finished starter, paste raw notes, or choose a blank grid layout.
               </p>
             </div>
           </div>
 
-          {/* 2-Tab Segmented Switch */}
+          {/* 3-Tab Segmented Switch */}
           <div className="flex items-center gap-2">
             <div
               className="inline-flex items-center rounded-xl p-1"
@@ -152,7 +278,7 @@ export function RemixModal({
                 }}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Showcases ({STUDIO_SHOWCASES.length})</span>
+                <span>Starter Designs ({STUDIO_SHOWCASES.length})</span>
               </button>
               <button
                 type="button"
@@ -166,13 +292,27 @@ export function RemixModal({
                 }}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span>From Notes</span>
+                <span>Paste Notes</span>
+              </button>
+              <button
+                type="button"
+                data-testid="remix-tab-layouts"
+                onClick={() => setTab('layouts')}
+                className="h-7 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: tab === 'layouts' ? surface : 'transparent',
+                  color: tab === 'layouts' ? fg : muted,
+                  boxShadow: tab === 'layouts' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Empty Layouts (144)</span>
               </button>
             </div>
 
             <button
               type="button"
-              aria-label="Close Remix Studio"
+              aria-label="Close Templates"
               data-testid="btn-close-remix"
               onClick={onClose}
               className="w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer"
@@ -183,10 +323,9 @@ export function RemixModal({
           </div>
         </div>
 
-        {/* Body */}
-        {tab === 'showcases' ? (
+        {/* Tab 1: Starter Designs */}
+        {tab === 'showcases' && (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {/* Category Filter Pills */}
             <div className="px-5 pt-3.5 pb-2.5 flex items-center gap-1.5 flex-wrap shrink-0">
               {CATEGORIES.map((cat) => {
                 const active = category === cat;
@@ -208,7 +347,6 @@ export function RemixModal({
               })}
             </div>
 
-            {/* 3-Column Showcase Gallery */}
             <div className="flex-1 overflow-y-auto px-5 pb-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {filteredShowcases.map((sc) => {
@@ -227,7 +365,6 @@ export function RemixModal({
                         border: `1px solid ${border}`,
                       }}
                     >
-                      {/* Miniature Bento Mood Preview */}
                       <div
                         className="h-[74px] w-full p-2.5 flex flex-col justify-between relative overflow-hidden"
                         style={{ background: previewBg }}
@@ -253,12 +390,11 @@ export function RemixModal({
                               className="text-[10px] font-mono"
                               style={{ color: sc.isDark ? 'rgba(255,255,255,0.72)' : '#475569' }}
                             >
-                              {sc.count} tiles
+                              {sc.count} cards
                             </span>
                           </span>
                         </div>
 
-                        {/* Stylized Swiss Mini-Bento Silhouette */}
                         <div className="grid grid-cols-4 gap-1 h-7">
                           <div
                             className="col-span-2 rounded-md"
@@ -283,7 +419,6 @@ export function RemixModal({
                         </div>
                       </div>
 
-                      {/* Card Meta */}
                       <div className="p-3 flex flex-col gap-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[13px] font-semibold tracking-tight truncate">
@@ -309,12 +444,14 @@ export function RemixModal({
               </div>
             </div>
           </div>
-        ) : (
+        )}
+
+        {/* Tab 2: Paste Notes -> Auto-Bento */}
+        {tab === 'notes' && (
           <div className="flex-1 min-h-0 flex flex-col p-5 gap-3.5 overflow-y-auto">
-            {/* Quick Sample Chips */}
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <span className="text-[12px]" style={{ color: muted }}>
-                Try a sample brief or paste your own Markdown, KPIs, bullets, code, quotes, or URL:
+                Try an example or paste your own bullet points, metrics, quotes, code, or website link:
               </span>
               <div className="flex items-center gap-1.5 flex-wrap">
                 {SAMPLE_NOTE_PROMPTS.map((sample, idx) => (
@@ -336,14 +473,13 @@ export function RemixModal({
               </div>
             </div>
 
-            {/* Distraction-free Notes Editor */}
             <textarea
               aria-label="Paste raw notes or markdown"
               data-testid="notes-markdown-input"
               rows={10}
               value={notesText}
               onChange={(e) => setNotesText(e.target.value)}
-              placeholder={`# Product Launch\nConcise hero subtitle here.\n\n## $4.8M (+164% YoY)\nAnnual Recurring Revenue\n\n## Growth\n18, 28, 42, 65, 88`}
+              placeholder={`# Product Launch\nShort summary here.\n\n## $4.8M (+164% YoY)\nAnnual Recurring Revenue\n\n## Growth\n18, 28, 42, 65, 88`}
               className="w-full rounded-xl p-3.5 text-[12.5px] font-mono leading-relaxed outline-none resize-none"
               style={{
                 backgroundColor: well,
@@ -352,7 +488,6 @@ export function RemixModal({
               }}
             />
 
-            {/* Live Heuristic Detection Footer + Generate CTA */}
             <div
               className="rounded-xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap"
               style={{ backgroundColor: well, border: `1px solid ${border}` }}
@@ -365,11 +500,11 @@ export function RemixModal({
                   {liveNotesPlan.summary}
                 </span>
                 <span className="text-[11px]" style={{ color: muted }}>
-                  Auto-selected intent:{' '}
+                  Best-fit layout:{' '}
                   <strong style={{ color: fg }}>
                     {formatIntentLabel(liveNotesPlan.intent)}
                   </strong>{' '}
-                  · 100% local &amp; instant
+                  · Instant, runs locally in your browser
                 </span>
               </div>
 
@@ -382,8 +517,168 @@ export function RemixModal({
                 style={{ backgroundColor: accentBg, color: accentFg }}
               >
                 <Wand2 className="w-3.5 h-3.5" />
-                <span>Generate Bento</span>
+                <span>Create Layout</span>
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: Empty Layouts (144 Blueprints + My Saved) */}
+        {tab === 'layouts' && (
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            {snapshot.activeDoc && (
+              <div
+                className="px-5 py-3 flex items-center gap-2 shrink-0"
+                style={{ backgroundColor: well, borderBottom: `1px solid ${border}` }}
+              >
+                <input
+                  type="text"
+                  value={saveName}
+                  onChange={(e) => setSaveName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveCurrent();
+                  }}
+                  placeholder="Save your current grid layout to My Saved..."
+                  data-testid="input-save-blueprint-name"
+                  className="flex-1 h-8 px-3 rounded-lg text-[12px] outline-none"
+                  style={{ backgroundColor: surface, color: fg, border: `1px solid ${border}` }}
+                />
+                <button
+                  type="button"
+                  data-testid="btn-save-blueprint"
+                  onClick={handleSaveCurrent}
+                  className="h-8 px-3 rounded-lg text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  style={{ backgroundColor: accentBg, color: accentFg }}
+                >
+                  <Bookmark className="w-3.5 h-3.5" />
+                  <span>Save Layout</span>
+                </button>
+              </div>
+            )}
+
+            <div
+              className="px-5 py-3 flex flex-wrap gap-1.5 shrink-0"
+              style={{ borderBottom: `1px solid ${border}` }}
+            >
+              <button
+                type="button"
+                data-testid="library-pill-saved"
+                onClick={() => setLayoutIntentTab('__saved__')}
+                className="px-2.5 py-1 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: layoutIntentTab === '__saved__' ? accentBg : well,
+                  color: layoutIntentTab === '__saved__' ? accentFg : fg,
+                }}
+              >
+                <Bookmark className="w-3 h-3" />
+                <span>My Saved ({snapshot.savedBlueprints.length})</span>
+              </button>
+
+              {LAYOUT_INTENTS.map((def) => {
+                const active = layoutIntentTab === def.id;
+                return (
+                  <button
+                    key={def.id}
+                    type="button"
+                    data-testid={`library-pill-${def.id}`}
+                    onClick={() => setLayoutIntentTab(def.id)}
+                    className="px-2.5 py-1 rounded-full text-[11.5px] font-medium cursor-pointer transition-colors"
+                    style={{
+                      backgroundColor: active ? accentBg : well,
+                      color: active ? accentFg : fg,
+                    }}
+                  >
+                    {def.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-5">
+              {layoutIntentTab === '__saved__' ? (
+                snapshot.savedBlueprints.length === 0 ? (
+                  <div
+                    className="h-44 flex flex-col items-center justify-center text-center"
+                    style={{ color: muted }}
+                  >
+                    <Bookmark className="w-6 h-6 mb-2 opacity-40" />
+                    <p className="text-xs font-medium">No saved layouts yet</p>
+                    <p className="text-[11px] mt-1 opacity-75">
+                      Name your current layout above and click Save Layout to reuse it anytime.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-3" data-testid="library-saved-grid">
+                    {snapshot.savedBlueprints.map((bp) => {
+                      const inst = instantiateSavedBlueprint(bp, PREVIEW_RECT, null);
+                      const cells = buildCellRenderSpecs(inst, { supportsCustomGeometry: true });
+                      return (
+                        <div key={bp.id} className="group relative flex flex-col gap-1.5">
+                          <button
+                            type="button"
+                            data-testid={`library-saved-${bp.id}`}
+                            onClick={() => handlePickSaved(bp)}
+                            className="h-24 rounded-xl overflow-hidden transition-all cursor-pointer hover:scale-[1.02]"
+                            style={{ backgroundColor: well, border: `1px solid ${border}` }}
+                          >
+                            <BlueprintPreviewSvg
+                              cells={cells}
+                              anchorRect={inst.anchorRect}
+                              isZeroGutter={bp.docSnapshot.params.gutterPt === 0}
+                              isDarkTheme={isDarkTheme}
+                            />
+                          </button>
+                          <span className="text-[11px] font-medium truncate text-center">
+                            {bp.name}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${bp.name}`}
+                            onClick={() => host.deleteSavedBlueprint(bp.id)}
+                            className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer bg-zinc-900/80 text-white hover:bg-red-600"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-3" data-testid="library-template-grid">
+                  {emptyLayouts.map((tpl) => {
+                    const preview = previewTemplateLayout(tpl, PREVIEW_RECT);
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        data-testid={`library-template-${tpl.id}`}
+                        onClick={() => handlePickTemplate(tpl)}
+                        title={`${tpl.name} · ${tpl.params.count} cards`}
+                        className="group flex flex-col gap-1.5 text-left cursor-pointer"
+                      >
+                        <div
+                          className="h-24 w-full rounded-xl overflow-hidden transition-all group-hover:scale-[1.02]"
+                          style={{ backgroundColor: well, border: `1px solid ${border}` }}
+                        >
+                          <BlueprintPreviewSvg
+                            cells={preview.cells}
+                            anchorRect={preview.anchorRect}
+                            isZeroGutter={tpl.params.gutterPt === 0}
+                            isDarkTheme={isDarkTheme}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between px-0.5">
+                          <span className="text-[11px] font-medium truncate">{tpl.name}</span>
+                          <span className="text-[10px] font-mono" style={{ color: muted }}>
+                            {preview.cells.length}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         )}
