@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { exportToSvg } from '../exporters.js';
 import type {
+  NodePortSide,
   StickyColorId,
+  StudioConnector,
   StudioSnapshot,
   StudioStickyNote,
   WebStudioHost,
@@ -96,6 +98,61 @@ const STICKY_STYLES: Record<
 };
 
 const STICKY_COLOR_ORDER: readonly StickyColorId[] = ['butter', 'mint', 'sky', 'blush', 'lilac'];
+const PORT_SIDES: readonly NodePortSide[] = ['top', 'right', 'bottom', 'left'];
+
+interface SpatialNodeBox {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function getPortPoint(box: SpatialNodeBox, port: NodePortSide): { x: number; y: number } {
+  if (port === 'top') return { x: box.x + box.width / 2, y: box.y };
+  if (port === 'right') return { x: box.x + box.width, y: box.y + box.height / 2 };
+  if (port === 'bottom') return { x: box.x + box.width / 2, y: box.y + box.height };
+  return { x: box.x, y: box.y + box.height / 2 };
+}
+
+function getPortTangent(port: NodePortSide): { dx: number; dy: number } {
+  if (port === 'top') return { dx: 0, dy: -1 };
+  if (port === 'right') return { dx: 1, dy: 0 };
+  if (port === 'bottom') return { dx: 0, dy: 1 };
+  return { dx: -1, dy: 0 };
+}
+
+function nearestPortForPoint(box: SpatialNodeBox, wx: number, wy: number): NodePortSide {
+  let best: NodePortSide = 'left';
+  let bestDist = Infinity;
+  for (const side of PORT_SIDES) {
+    const pt = getPortPoint(box, side);
+    const d = Math.hypot(pt.x - wx, pt.y - wy);
+    if (d < bestDist) {
+      bestDist = d;
+      best = side;
+    }
+  }
+  return best;
+}
+
+function buildConnectorBezier(
+  p1: { x: number; y: number },
+  port1: NodePortSide,
+  p2: { x: number; y: number },
+  port2: NodePortSide
+): { path: string; midX: number; midY: number } {
+  const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  const offset = Math.max(80, Math.min(280, dist * 0.36));
+  const t1 = getPortTangent(port1);
+  const t2 = getPortTangent(port2);
+  const c1 = { x: p1.x + t1.dx * offset, y: p1.y + t1.dy * offset };
+  const c2 = { x: p2.x + t2.dx * offset, y: p2.y + t2.dy * offset };
+  const midX = 0.125 * p1.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * p2.x;
+  const midY = 0.125 * p1.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * p2.y;
+  const path = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${c1.x.toFixed(1)} ${c1.y.toFixed(1)}, ${c2.x.toFixed(1)} ${c2.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  return { path, midX, midY };
+}
 
 function clampZoom(z: number): number {
   return Math.max(0.15, Math.min(2.0, z));
@@ -205,6 +262,17 @@ export function SpatialWhiteboard({
   const [renamingBoardIdx, setRenamingBoardIdx] = useState<number | null>(null);
   const [boardNameDraft, setBoardNameDraft] = useState('');
   const [adaptMenuBoardIdx, setAdaptMenuBoardIdx] = useState<number | null>(null);
+
+  // Spatial Canvas Phase C: Live Node Connector drag & inline label editing
+  const [connectingDraft, setConnectingDraft] = useState<{
+    fromId: string;
+    fromPort: NodePortSide;
+    cursorWorldX: number;
+    cursorWorldY: number;
+    hoverTargetId: string | null;
+  } | null>(null);
+  const [selectedConnectorId, setSelectedConnectorId] = useState<string | null>(null);
+  const [connectorLabelDraft, setConnectorLabelDraft] = useState('');
 
   const initializedRef = useRef(false);
 
@@ -339,9 +407,45 @@ export function SpatialWhiteboard({
     }
   };
 
-  // Global pointer tracking for smooth pan / artboard drag / sticky drag
+  // Map every Artboard & Sticky Note to its world-space bounding box for Node Connectors
+  const nodeBoxes = useMemo<Map<string, SpatialNodeBox>>(() => {
+    const map = new Map<string, SpatialNodeBox>();
+    for (const s of snapshot.slides) {
+      map.set(s.id, {
+        id: s.id,
+        x: s.boardX,
+        y: s.boardY,
+        width: s.canvasWidth,
+        height: s.canvasHeight,
+      });
+    }
+    for (const n of snapshot.stickyNotes) {
+      map.set(n.id, {
+        id: n.id,
+        x: n.x,
+        y: n.y,
+        width: n.width,
+        height: n.height,
+      });
+    }
+    return map;
+  }, [snapshot.slides, snapshot.stickyNotes]);
+
+  const clientToWorldPt = useCallback(
+    (clientX: number, clientY: number): { x: number; y: number } => {
+      const rect = viewportRef.current?.getBoundingClientRect();
+      if (!rect) return { x: 0, y: 0 };
+      return {
+        x: (clientX - rect.left - camera.panX) / camera.zoom,
+        y: (clientY - rect.top - camera.panY) / camera.zoom,
+      };
+    },
+    [camera.panX, camera.panY, camera.zoom]
+  );
+
+  // Global pointer tracking for smooth pan / artboard drag / sticky drag / node connector drag
   useEffect(() => {
-    if (!panDrag && !boardDrag && !stickyDrag) return;
+    if (!panDrag && !boardDrag && !stickyDrag && !connectingDraft) return;
 
     const findHitBoardIndex = (worldX: number, worldY: number): number | null => {
       for (let i = 0; i < snapshot.slides.length; i++) {
@@ -353,6 +457,33 @@ export function SpatialWhiteboard({
           worldY <= b.boardY + b.canvasHeight
         ) {
           return i;
+        }
+      }
+      return null;
+    };
+
+    const findHitNodeId = (worldX: number, worldY: number, excludeId: string): string | null => {
+      // Check sticky notes first (usually smaller & on top)
+      for (const n of snapshot.stickyNotes) {
+        if (n.id === excludeId) continue;
+        if (
+          worldX >= n.x - 24 &&
+          worldX <= n.x + n.width + 24 &&
+          worldY >= n.y - 24 &&
+          worldY <= n.y + n.height + 24
+        ) {
+          return n.id;
+        }
+      }
+      for (const b of snapshot.slides) {
+        if (b.id === excludeId) continue;
+        if (
+          worldX >= b.boardX - 28 &&
+          worldX <= b.boardX + b.canvasWidth + 28 &&
+          worldY >= b.boardY - 28 &&
+          worldY <= b.boardY + b.canvasHeight + 28
+        ) {
+          return b.id;
         }
       }
       return null;
@@ -381,6 +512,19 @@ export function SpatialWhiteboard({
         const cx = nextX + (note?.width ?? 260) / 2;
         const cy = nextY + (note?.height ?? 220) / 2;
         setDropTargetBoardIdx(findHitBoardIndex(cx, cy));
+      } else if (connectingDraft) {
+        const worldPt = clientToWorldPt(e.clientX, e.clientY);
+        const hitId = findHitNodeId(worldPt.x, worldPt.y, connectingDraft.fromId);
+        setConnectingDraft((prev) =>
+          prev
+            ? {
+                ...prev,
+                cursorWorldX: worldPt.x,
+                cursorWorldY: worldPt.y,
+                hoverTargetId: hitId,
+              }
+            : null
+        );
       }
     };
 
@@ -406,10 +550,29 @@ export function SpatialWhiteboard({
         } else {
           host.updateStickyNote(stickyDrag.id, { x: nextX, y: nextY }, true);
         }
+      } else if (connectingDraft) {
+        const worldPt = clientToWorldPt(e.clientX, e.clientY);
+        const hitId = findHitNodeId(worldPt.x, worldPt.y, connectingDraft.fromId);
+        if (hitId) {
+          const targetBox = nodeBoxes.get(hitId);
+          const toPort = targetBox ? nearestPortForPoint(targetBox, worldPt.x, worldPt.y) : 'left';
+          const conn = host.addConnector(
+            connectingDraft.fromId,
+            connectingDraft.fromPort,
+            hitId,
+            toPort
+          );
+          if (conn) {
+            setSelectedConnectorId(conn.id);
+            setConnectorLabelDraft(conn.label ?? '');
+            onToast('Connected nodes · Type a label or click outside to finish.');
+          }
+        }
       }
       setPanDrag(null);
       setBoardDrag(null);
       setStickyDrag(null);
+      setConnectingDraft(null);
       setDropTargetBoardIdx(null);
     };
 
@@ -419,7 +582,19 @@ export function SpatialWhiteboard({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
-  }, [boardDrag, camera.zoom, host, onToast, panDrag, snapshot.slides, snapshot.stickyNotes, stickyDrag]);
+  }, [
+    boardDrag,
+    camera.zoom,
+    clientToWorldPt,
+    connectingDraft,
+    host,
+    nodeBoxes,
+    onToast,
+    panDrag,
+    snapshot.slides,
+    snapshot.stickyNotes,
+    stickyDrag,
+  ]);
 
   // Mobile Preview mode delegates cleanly to StudioCanvas's 390px phone frame
   if (previewMode === 'mobile') {
@@ -509,6 +684,25 @@ export function SpatialWhiteboard({
       ref={viewportRef}
       data-testid="spatial-whiteboard-stage"
       onWheel={handleWheel}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+        }
+      }}
+      onDrop={(e) => {
+        const file = e.dataTransfer.files?.[0];
+        if (file && (file.name.endsWith('.mosaika') || file.name.endsWith('.json'))) {
+          e.preventDefault();
+          void file.text().then((raw) => {
+            if (host.importWorkspaceJson(raw)) {
+              setTimeout(() => fitAllBoards(true), 60);
+              onToast(`Opened "${file.name}".`);
+            } else {
+              onToast('Could not read .mosaika workspace file.');
+            }
+          });
+        }
+      }}
       onPointerDown={(e) => {
         // Dragging empty whiteboard background or middle-mouse pans effortlessly
         const target = e.target as HTMLElement;
@@ -517,6 +711,7 @@ export function SpatialWhiteboard({
           e.preventDefault();
           setSmoothCamera(false);
           setAdaptMenuBoardIdx(null);
+          setSelectedConnectorId(null);
           if (e.button === 0) {
             onSelectCards([]);
           }
@@ -560,13 +755,17 @@ export function SpatialWhiteboard({
             <div
               key={slide.id}
               data-testid={`whiteboard-artboard-${idx}`}
-              className="absolute cursor-default"
+              className="group/node absolute cursor-default"
               style={{
                 left: slide.boardX,
                 top: slide.boardY,
                 width: slide.canvasWidth,
                 height: slide.canvasHeight,
                 zIndex: isActive ? 10 : 5,
+                outline:
+                  connectingDraft?.hoverTargetId === slide.id ? '4px solid #0EA5E9' : undefined,
+                outlineOffset: '4px',
+                borderRadius: '14px',
               }}
               onClick={(e) => {
                 e.stopPropagation();
@@ -822,6 +1021,46 @@ export function SpatialWhiteboard({
                   </div>
                 </div>
               )}
+
+              {/* Spatial Canvas Phase C: 4 Edge Node Port Handles (Drag to connect boards/stickies!) */}
+              {PORT_SIDES.map((side) => {
+                const portScale = Math.max(1, Math.min(2.4, 1 / Math.max(0.28, camera.zoom)));
+                const posStyle: React.CSSProperties =
+                  side === 'top'
+                    ? { left: '50%', top: 0, transform: `translate(-50%, -50%) scale(${portScale})` }
+                    : side === 'right'
+                      ? { right: 0, top: '50%', transform: `translate(50%, -50%) scale(${portScale})` }
+                      : side === 'bottom'
+                        ? { left: '50%', bottom: 0, transform: `translate(-50%, 50%) scale(${portScale})` }
+                        : { left: 0, top: '50%', transform: `translate(-50%, -50%) scale(${portScale})` };
+                return (
+                  <button
+                    key={side}
+                    type="button"
+                    data-testid={`port-${slide.id}-${side}`}
+                    title="Drag to connect to another Artboard or Sticky Note"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setSmoothCamera(false);
+                      const worldPt = clientToWorldPt(e.clientX, e.clientY);
+                      setConnectingDraft({
+                        fromId: slide.id,
+                        fromPort: side,
+                        cursorWorldX: worldPt.x,
+                        cursorWorldY: worldPt.y,
+                        hoverTargetId: null,
+                      });
+                    }}
+                    className={`absolute z-30 w-4 h-4 rounded-full bg-white border-2 border-sky-500 shadow-md cursor-crosshair transition-opacity hover:scale-125 ${
+                      connectingDraft
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover/node:opacity-100'
+                    }`}
+                    style={posStyle}
+                  />
+                );
+              })}
             </div>
           );
         })}
@@ -928,6 +1167,214 @@ export function SpatialWhiteboard({
                 className="flex-1 w-full p-3.5 bg-transparent resize-none outline-none text-[14px] leading-snug font-medium"
                 style={{ color: st.ink }}
               />
+
+              {/* Edge Node Port Handle on Sticky Note Right Edge */}
+              <button
+                type="button"
+                data-testid={`port-${note.id}-right`}
+                title="Drag to connect this Sticky Note to an Artboard"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  setSmoothCamera(false);
+                  const worldPt = clientToWorldPt(e.clientX, e.clientY);
+                  setConnectingDraft({
+                    fromId: note.id,
+                    fromPort: 'right',
+                    cursorWorldX: worldPt.x,
+                    cursorWorldY: worldPt.y,
+                    hoverTargetId: null,
+                  });
+                }}
+                className="absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-sky-500 shadow cursor-crosshair opacity-75 hover:opacity-100 hover:scale-125"
+              />
+            </div>
+          );
+        })}
+
+        {/* Spatial Canvas Phase C: Curved Bezier Node Connectors Layer (World Space) */}
+        <svg
+          data-testid="whiteboard-connectors-svg"
+          className="absolute left-0 top-0 overflow-visible pointer-events-none"
+          width={1}
+          height={1}
+          style={{ zIndex: 35 }}
+        >
+          <defs>
+            <marker
+              id="mosaika-arrow"
+              viewBox="0 0 12 12"
+              refX="10"
+              refY="6"
+              markerWidth="8"
+              markerHeight="8"
+              orient="auto-start-reverse"
+            >
+              <path d="M 1 1.5 L 11 6 L 1 10.5 z" fill="#0EA5E9" />
+            </marker>
+            <marker
+              id="mosaika-arrow-muted"
+              viewBox="0 0 12 12"
+              refX="10"
+              refY="6"
+              markerWidth="8"
+              markerHeight="8"
+              orient="auto-start-reverse"
+            >
+              <path
+                d="M 1 1.5 L 11 6 L 1 10.5 z"
+                fill={isDarkTheme ? '#94A3B8' : '#475569'}
+              />
+            </marker>
+          </defs>
+
+          {snapshot.connectors.map((conn: StudioConnector) => {
+            const fromBox = nodeBoxes.get(conn.fromId);
+            const toBox = nodeBoxes.get(conn.toId);
+            if (!fromBox || !toBox) return null;
+            const p1 = getPortPoint(fromBox, conn.fromPort);
+            const p2 = getPortPoint(toBox, conn.toPort);
+            const { path } = buildConnectorBezier(p1, conn.fromPort, p2, conn.toPort);
+            const isSelected = selectedConnectorId === conn.id;
+            const strokeW = Math.max(2.5, 2.8 / Math.max(0.3, camera.zoom));
+            const color = isSelected
+              ? '#0EA5E9'
+              : isDarkTheme
+                ? '#94A3B8'
+                : '#475569';
+
+            return (
+              <g key={conn.id} data-testid={`connector-${conn.id}`}>
+                {/* Wide invisible hit path for effortless clicking */}
+                <path
+                  d={path}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={Math.max(22, 24 / Math.max(0.3, camera.zoom))}
+                  style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedConnectorId(conn.id);
+                    setConnectorLabelDraft(conn.label ?? '');
+                  }}
+                />
+                <path
+                  d={path}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={strokeW}
+                  strokeLinecap="round"
+                  markerEnd={isSelected ? 'url(#mosaika-arrow)' : 'url(#mosaika-arrow-muted)'}
+                />
+              </g>
+            );
+          })}
+
+          {/* Live dashed Bezier preview while dragging a new connection */}
+          {connectingDraft && (() => {
+            const fromBox = nodeBoxes.get(connectingDraft.fromId);
+            if (!fromBox) return null;
+            const p1 = getPortPoint(fromBox, connectingDraft.fromPort);
+            const p2 = { x: connectingDraft.cursorWorldX, y: connectingDraft.cursorWorldY };
+            const approxToPort: NodePortSide =
+              p2.x >= p1.x ? 'left' : 'right';
+            const { path } = buildConnectorBezier(p1, connectingDraft.fromPort, p2, approxToPort);
+            return (
+              <path
+                d={path}
+                fill="none"
+                stroke="#0EA5E9"
+                strokeWidth={Math.max(2.5, 3 / Math.max(0.3, camera.zoom))}
+                strokeDasharray="10 8"
+                strokeLinecap="round"
+                markerEnd="url(#mosaika-arrow)"
+              />
+            );
+          })()}
+        </svg>
+
+        {/* Connector Midpoint Label Pills & Inline Editor */}
+        {snapshot.connectors.map((conn: StudioConnector) => {
+          const fromBox = nodeBoxes.get(conn.fromId);
+          const toBox = nodeBoxes.get(conn.toId);
+          if (!fromBox || !toBox) return null;
+          const p1 = getPortPoint(fromBox, conn.fromPort);
+          const p2 = getPortPoint(toBox, conn.toPort);
+          const { midX, midY } = buildConnectorBezier(p1, conn.fromPort, p2, conn.toPort);
+          const isSelected = selectedConnectorId === conn.id;
+          if (!isSelected && !conn.label) return null;
+          const pillScale = Math.max(1, Math.min(2.2, 1 / Math.max(0.32, camera.zoom)));
+
+          return (
+            <div
+              key={`pill-${conn.id}`}
+              data-testid={`connector-pill-${conn.id}`}
+              className="absolute"
+              style={{
+                left: midX,
+                top: midY,
+                transform: `translate(-50%, -50%) scale(${pillScale})`,
+                zIndex: isSelected ? 55 : 40,
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {isSelected ? (
+                <div
+                  className="flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full shadow-lg"
+                  style={{
+                    backgroundColor: isDarkTheme ? '#181A20' : '#FFFFFF',
+                    border: '1.5px solid #0EA5E9',
+                    color: uiFg,
+                  }}
+                >
+                  <input
+                    autoFocus
+                    type="text"
+                    data-testid="connector-label-input"
+                    value={connectorLabelDraft}
+                    onChange={(e) => {
+                      setConnectorLabelDraft(e.target.value);
+                      host.updateConnectorLabel(conn.id, e.target.value);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === 'Escape') {
+                        setSelectedConnectorId(null);
+                      }
+                    }}
+                    placeholder="Label arrow..."
+                    className="w-28 bg-transparent text-[11px] font-medium outline-none"
+                  />
+                  <button
+                    type="button"
+                    data-testid={`connector-delete-${conn.id}`}
+                    title="Delete connection"
+                    onClick={() => {
+                      host.deleteConnector(conn.id);
+                      setSelectedConnectorId(null);
+                      onToast('Removed connection.');
+                    }}
+                    className="w-5 h-5 rounded-full inline-flex items-center justify-center text-red-500 hover:bg-red-500/15 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedConnectorId(conn.id);
+                    setConnectorLabelDraft(conn.label ?? '');
+                  }}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-semibold shadow-sm cursor-pointer hover:ring-2 hover:ring-sky-400"
+                  style={{
+                    backgroundColor: isDarkTheme ? '#181A20' : '#FFFFFF',
+                    border: `1px solid ${uiBorder}`,
+                    color: uiFg,
+                  }}
+                >
+                  {conn.label}
+                </button>
+              )}
             </div>
           );
         })}

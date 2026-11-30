@@ -6,6 +6,7 @@ import {
   Link2,
   Moon,
   PanelLeft,
+  Play,
   Redo2,
   Sparkles,
   StickyNote,
@@ -16,6 +17,7 @@ import {
 import { ArtboardsPanel } from './components/ArtboardsPanel.js';
 import { ExportModal } from './components/ExportModal.js';
 import { FloatingDock } from './components/FloatingDock.js';
+import { PresentOverlay } from './components/PresentOverlay.js';
 import { RemixModal, type TemplatesModalTab } from './components/RemixModal.js';
 import { SpatialWhiteboard } from './components/SpatialWhiteboard.js';
 import { SplashScreen } from './components/SplashScreen.js';
@@ -47,6 +49,7 @@ export function App() {
   const [focusSignal, setFocusSignal] = useState(0);
   const [fitAllSignal, setFitAllSignal] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
+  const [presentOpen, setPresentOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templatesTab, setTemplatesTab] = useState<TemplatesModalTab>('showcases');
   const [welcomeDismissed, setWelcomeDismissed] = useState<boolean>(() => {
@@ -111,14 +114,14 @@ export function App() {
       if (isEditingText) return;
       if (e.key === 'g' || e.key === 'G') {
         setShowGridOverlay((prev) => !prev);
-      } else if (e.code === 'Space' && !exportOpen && !templatesOpen) {
+      } else if (e.code === 'Space' && !exportOpen && !templatesOpen && !presentOpen) {
         e.preventDefault();
         host.randomizeSeed();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exportOpen, host, templatesOpen]);
+  }, [exportOpen, host, presentOpen, templatesOpen]);
 
   // Global Ctrl+V Clipboard Image Paste into selected card (#17)
   useEffect(() => {
@@ -370,6 +373,18 @@ export function App() {
 
           <button
             type="button"
+            data-testid="topbar-btn-present"
+            onClick={() => setPresentOpen(true)}
+            title="Present connected artboards full-screen"
+            className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
+            style={{ backgroundColor: well, color: fg }}
+          >
+            <Play className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Present</span>
+          </button>
+
+          <button
+            type="button"
             data-testid="btn-share-url"
             onClick={() => void handleCopyShareUrl()}
             className="h-8 px-3 rounded-lg inline-flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
@@ -548,6 +563,14 @@ export function App() {
         sharePayload={host.toSharePayload()}
         isDarkTheme={isDark}
         onClose={() => setExportOpen(false)}
+      />
+
+      <PresentOverlay
+        open={presentOpen}
+        host={host}
+        snapshot={snapshot}
+        isDarkTheme={isDark}
+        onClose={() => setPresentOpen(false)}
       />
     </div>
   );

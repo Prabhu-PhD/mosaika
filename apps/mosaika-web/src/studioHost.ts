@@ -151,6 +151,17 @@ export interface StudioStickyNote {
   color: StickyColorId;
 }
 
+export type NodePortSide = 'top' | 'right' | 'bottom' | 'left';
+
+export interface StudioConnector {
+  id: string;
+  fromId: string;
+  fromPort: NodePortSide;
+  toId: string;
+  toPort: NodePortSide;
+  label?: string;
+}
+
 export interface StudioSnapshot {
   canvasWidth: number;
   canvasHeight: number;
@@ -173,6 +184,7 @@ export interface StudioSnapshot {
   slides: StudioSlideSummary[];
   activeSlideIndex: number;
   stickyNotes: StudioStickyNote[];
+  connectors: StudioConnector[];
   canUndo: boolean;
   canRedo: boolean;
   canSeedBack: boolean;
@@ -277,6 +289,8 @@ export class WebStudioHost implements IBentoHost {
   private slideSeq = 1;
   private stickyNotes: StudioStickyNote[] = [];
   private stickySeq = 1;
+  private connectors: StudioConnector[] = [];
+  private connectorSeq = 1;
   private seedTrail: number[] = [48219];
   private seedIndex = 0;
   private undoStack: StudioUndoRecord[] = [];
@@ -663,8 +677,8 @@ export class WebStudioHost implements IBentoHost {
         globalThis.localStorage.removeItem(STORAGE_KEY);
       }
 
-      // Persist full Multi-Board workspace whenever >1 artboards OR sticky notes exist
-      if (this.slides.length > 1 || this.stickyNotes.length > 0) {
+      // Persist full Multi-Board workspace whenever >1 artboards, sticky notes, or connectors exist
+      if (this.slides.length > 1 || this.stickyNotes.length > 0 || this.connectors.length > 0) {
         this.syncActiveSlideRecord();
         const deckPayload = {
           w: this.canvasWidth,
@@ -672,6 +686,7 @@ export class WebStudioHost implements IBentoHost {
           pad: this.canvasPadding,
           activeSlideIndex: this.activeSlideIndex,
           stickyNotes: this.stickyNotes,
+          connectors: this.connectors,
           slides: this.slides.map((s) => ({
             ...s,
             backdropImageUrl:
@@ -734,6 +749,30 @@ export class WebStudioHost implements IBentoHost {
       seenStickies.add(n.id);
     }
     this.stickySeq = maxSticky;
+
+    let maxConn = this.connectorSeq;
+    const validIds = new Set([
+      ...this.slides.map((s) => s.id),
+      ...this.stickyNotes.map((n) => n.id),
+    ]);
+    this.connectors = this.connectors.filter(
+      (c) => validIds.has(c.fromId) && validIds.has(c.toId) && c.fromId !== c.toId
+    );
+    const seenConns = new Set<string>();
+    for (const c of this.connectors) {
+      const m = /^conn_(\d+)$/.exec(c.id);
+      if (m) {
+        const num = Number.parseInt(m[1]!, 10);
+        if (Number.isFinite(num) && num >= maxConn) {
+          maxConn = num + 1;
+        }
+      }
+      if (seenConns.has(c.id)) {
+        c.id = `conn_${maxConn++}`;
+      }
+      seenConns.add(c.id);
+    }
+    this.connectorSeq = maxConn;
   }
 
   private tryRestoreFromLocalStorage(): boolean {
@@ -750,6 +789,7 @@ export class WebStudioHost implements IBentoHost {
           activeSlideIndex?: number;
           slides?: StudioSlideRecord[];
           stickyNotes?: StudioStickyNote[];
+          connectors?: StudioConnector[];
         };
         if (
           typeof parsedDeck.w === 'number' &&
@@ -765,6 +805,8 @@ export class WebStudioHost implements IBentoHost {
           this.slideSeq = parsedDeck.slides.length + 1;
           this.stickyNotes = Array.isArray(parsedDeck.stickyNotes) ? parsedDeck.stickyNotes : [];
           this.stickySeq = this.stickyNotes.length + 1;
+          this.connectors = Array.isArray(parsedDeck.connectors) ? parsedDeck.connectors : [];
+          this.connectorSeq = this.connectors.length + 1;
           this.activeSlideIndex = Math.max(
             0,
             Math.min(parsedDeck.slides.length - 1, parsedDeck.activeSlideIndex ?? 0)
@@ -865,6 +907,7 @@ export class WebStudioHost implements IBentoHost {
       }),
       activeSlideIndex: this.activeSlideIndex,
       stickyNotes: this.stickyNotes.map((n) => ({ ...n })),
+      connectors: this.connectors.map((c) => ({ ...c })),
       canUndo: this.undoStack.length > 0,
       canRedo: this.redoStack.length > 0,
       canSeedBack: this.seedIndex > 0,
@@ -2022,6 +2065,7 @@ export class WebStudioHost implements IBentoHost {
     const prevLen = this.stickyNotes.length;
     this.stickyNotes = this.stickyNotes.filter((n) => n.id !== id);
     if (this.stickyNotes.length === prevLen) return;
+    this.connectors = this.connectors.filter((c) => c.fromId !== id && c.toId !== id);
     this.persistToLocalStorage();
     this.emitChange(false);
   }
@@ -2156,7 +2200,13 @@ export class WebStudioHost implements IBentoHost {
   public deleteSlide(index: number): void {
     if (this.slides.length <= 1 || index < 0 || index >= this.slides.length) return;
     this.syncActiveSlideRecord();
+    const removed = this.slides[index];
     this.slides.splice(index, 1);
+    if (removed) {
+      this.connectors = this.connectors.filter(
+        (c) => c.fromId !== removed.id && c.toId !== removed.id
+      );
+    }
     const nextIdx = Math.min(index, this.slides.length - 1);
     this.activeSlideIndex = nextIdx;
     const target = this.slides[nextIdx];
@@ -2165,6 +2215,183 @@ export class WebStudioHost implements IBentoHost {
     }
     this.persistToLocalStorage();
     this.emitChange(true);
+  }
+
+  // --- Spatial Canvas Phase C: Node Connectors, Flow-Ordered Export & Portable .mosaika Files ---
+
+  public addConnector(
+    fromId: string,
+    fromPort: NodePortSide,
+    toId: string,
+    toPort: NodePortSide,
+    label?: string
+  ): StudioConnector | null {
+    if (!fromId || !toId || fromId === toId) return null;
+    const existing = this.connectors.find((c) => c.fromId === fromId && c.toId === toId);
+    if (existing) {
+      existing.fromPort = fromPort;
+      existing.toPort = toPort;
+      if (label !== undefined) existing.label = label.trim() || undefined;
+      this.persistToLocalStorage();
+      this.emitChange(false);
+      return existing;
+    }
+
+    const conn: StudioConnector = {
+      id: `conn_${this.connectorSeq++}`,
+      fromId,
+      fromPort,
+      toId,
+      toPort,
+      ...(label?.trim() ? { label: label.trim() } : {}),
+    };
+    this.connectors.push(conn);
+    this.persistToLocalStorage();
+    this.emitChange(false);
+    return conn;
+  }
+
+  public updateConnectorLabel(id: string, label: string): void {
+    const conn = this.connectors.find((c) => c.id === id);
+    if (!conn) return;
+    const trimmed = label.trim();
+    conn.label = trimmed.length > 0 ? trimmed.slice(0, 48) : undefined;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public deleteConnector(id: string): void {
+    const prevLen = this.connectors.length;
+    this.connectors = this.connectors.filter((c) => c.id !== id);
+    if (this.connectors.length === prevLen) return;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * Computes presentation & export order by walking connected Artboard -> Artboard node arrows.
+   * Starts from root artboards (in-degree 0, sorted left-to-right), walks outgoing arrows cleanly,
+   * and appends any remaining unconnected artboards in array order.
+   */
+  public getFlowOrderedSlideIndices(): number[] {
+    const n = this.slides.length;
+    if (n <= 1) return n === 1 ? [0] : [];
+
+    const idToIdx = new Map<string, number>();
+    this.slides.forEach((s, i) => idToIdx.set(s.id, i));
+
+    const outEdges = new Map<number, number[]>();
+    const inDegree = new Array<number>(n).fill(0);
+    let hasBoardEdge = false;
+
+    for (const conn of this.connectors) {
+      const fromIdx = idToIdx.get(conn.fromId);
+      const toIdx = idToIdx.get(conn.toId);
+      if (fromIdx === undefined || toIdx === undefined || fromIdx === toIdx) continue;
+      hasBoardEdge = true;
+      const list = outEdges.get(fromIdx) ?? [];
+      if (!list.includes(toIdx)) {
+        list.push(toIdx);
+        outEdges.set(fromIdx, list);
+        inDegree[toIdx] = (inDegree[toIdx] ?? 0) + 1;
+      }
+    }
+
+    if (!hasBoardEdge) {
+      return this.slides.map((_, i) => i);
+    }
+
+    const visited = new Set<number>();
+    const result: number[] = [];
+
+    const visitChain = (start: number) => {
+      const queue = [start];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        if (visited.has(cur)) continue;
+        visited.add(cur);
+        result.push(cur);
+        const nexts = outEdges.get(cur) ?? [];
+        for (const nxt of nexts) {
+          if (!visited.has(nxt)) queue.push(nxt);
+        }
+      }
+    };
+
+    // Prioritize roots (in-degree 0) that participate in the graph, sorted left-to-right
+    const connectedRoots = Array.from({ length: n }, (_, i) => i)
+      .filter((i) => inDegree[i] === 0 && (outEdges.get(i)?.length ?? 0) > 0)
+      .sort((a, b) => (this.slides[a]!.boardX ?? 0) - (this.slides[b]!.boardX ?? 0));
+
+    for (const root of connectedRoots) {
+      visitChain(root);
+    }
+
+    // Include any cycle components, then unconnected boards in clean order
+    for (let i = 0; i < n; i++) {
+      if (!visited.has(i)) {
+        visitChain(i);
+      }
+    }
+
+    return result;
+  }
+
+  public getFlowOrderedSlideSnapshots(): StudioSnapshot[] {
+    const all = this.getAllSlideSnapshots();
+    return this.getFlowOrderedSlideIndices()
+      .map((idx) => all[idx])
+      .filter((s): s is StudioSnapshot => Boolean(s));
+  }
+
+  /**
+   * Idea #6: Portable offline `.mosaika` workspace JSON serialization (all Artboards, Sticky Notes & Node Arrows).
+   */
+  public exportWorkspaceJson(): string {
+    this.syncActiveSlideRecord();
+    return JSON.stringify(
+      {
+        schema: 'mosaika-workspace/1.0',
+        exportedAtIso: new Date().toISOString(),
+        activeSlideIndex: this.activeSlideIndex,
+        slides: this.slides,
+        stickyNotes: this.stickyNotes,
+        connectors: this.connectors,
+      },
+      null,
+      2
+    );
+  }
+
+  public importWorkspaceJson(raw: string): boolean {
+    try {
+      const parsed = JSON.parse(raw) as {
+        schema?: string;
+        activeSlideIndex?: number;
+        slides?: StudioSlideRecord[];
+        stickyNotes?: StudioStickyNote[];
+        connectors?: StudioConnector[];
+      };
+      if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) return false;
+
+      this.pushUndo();
+      this.slides = parsed.slides;
+      this.slideSeq = parsed.slides.length + 1;
+      this.stickyNotes = Array.isArray(parsed.stickyNotes) ? parsed.stickyNotes : [];
+      this.connectors = Array.isArray(parsed.connectors) ? parsed.connectors : [];
+      this.activeSlideIndex = Math.max(
+        0,
+        Math.min(parsed.slides.length - 1, parsed.activeSlideIndex ?? 0)
+      );
+      const target = this.slides[this.activeSlideIndex]!;
+      this.loadSlideRecordIntoActiveCanvas(target);
+      this.syncCardSeqFromSlides();
+      this.persistToLocalStorage();
+      this.emitChange(true);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public getAllSlideSnapshots(): StudioSnapshot[] {

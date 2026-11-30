@@ -613,4 +613,52 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     const kpiCard = finalSnap.cards.find((c) => c.text.includes('$9.2M'));
     expect(kpiCard?.blockType).toBe('kpi');
   });
+
+  it('supports Spatial Canvas Phase C: node connectors, flow-ordered deck export, and portable .mosaika workspace round-trip', () => {
+    const host = new WebStudioHost({ skipDefaultSeed: false });
+    host.addBlankArtboard('ig-square'); // index 1
+    host.addBlankArtboard('og-social'); // index 2
+    host.renameSlide(0, 'Step B');
+    host.renameSlide(1, 'Step C');
+    host.renameSlide(2, 'Step A');
+
+    const slides = host.getSnapshot().slides;
+    expect(slides).toHaveLength(3);
+
+    // Connect non-sequential custom flow: Board 2 (Step A) -> Board 0 (Step B) -> Board 1 (Step C)
+    const c1 = host.addConnector(slides[2]!.id, 'right', slides[0]!.id, 'left', 'Start');
+    const c2 = host.addConnector(slides[0]!.id, 'right', slides[1]!.id, 'left', 'Next');
+    expect(c1).not.toBeNull();
+    expect(c2).not.toBeNull();
+    expect(host.getSnapshot().connectors).toHaveLength(2);
+
+    host.updateConnectorLabel(c1!.id, 'Clicks CTA');
+    expect(host.getSnapshot().connectors[0]!.label).toBe('Clicks CTA');
+
+    // Flow ordering must follow Board 2 -> Board 0 -> Board 1!
+    expect(host.getFlowOrderedSlideIndices()).toEqual([2, 0, 1]);
+    const orderedSnaps = host.getFlowOrderedSlideSnapshots();
+    expect(orderedSnaps).toHaveLength(3);
+    expect(orderedSnaps[0]!.canvasWidth).toBe(1200); // Board 2 (og-social)
+    expect(orderedSnaps[1]!.canvasWidth).toBe(1440); // Board 0 (web-hero)
+    expect(orderedSnaps[2]!.canvasWidth).toBe(1080); // Board 1 (ig-square)
+
+    // Add a Sticky Note and verify full portable .mosaika workspace JSON round-trip
+    host.addStickyNote(-240, 40, 'sky', 'Architecture note');
+    const workspaceJson = host.exportWorkspaceJson();
+    expect(workspaceJson).toContain('mosaika-workspace/1.0');
+
+    const freshHost = new WebStudioHost({ startBlank: true });
+    expect(freshHost.importWorkspaceJson(workspaceJson)).toBe(true);
+    const restored = freshHost.getSnapshot();
+    expect(restored.slides).toHaveLength(3);
+    expect(restored.stickyNotes).toHaveLength(1);
+    expect(restored.connectors).toHaveLength(2);
+    expect(restored.connectors[0]!.label).toBe('Clicks CTA');
+    expect(freshHost.getFlowOrderedSlideIndices()).toEqual([2, 0, 1]);
+
+    // Deleting a connected board prunes its orphaned connectors automatically
+    freshHost.deleteSlide(0);
+    expect(freshHost.getSnapshot().connectors).toHaveLength(0);
+  });
 });

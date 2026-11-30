@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Code2,
@@ -7,9 +7,11 @@ import {
   FileCode,
   FileText,
   Film,
+  FolderOpen,
   Image as ImageIcon,
   Link2,
   Presentation,
+  Save,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -53,6 +55,8 @@ export function ExportModal({
   const [videoError, setVideoError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [workspaceMsg, setWorkspaceMsg] = useState<string | null>(null);
+  const workspaceInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +91,7 @@ export function ExportModal({
     setPptxError(null);
     try {
       const { exportDeckToPptxBlob } = await import('../pptxExporter.js');
-      const deckSnapshots = host.getAllSlideSnapshots();
+      const deckSnapshots = host.getFlowOrderedSlideSnapshots();
       const blob = await exportDeckToPptxBlob(deckSnapshots);
       triggerFileDownload(
         blob,
@@ -125,7 +129,7 @@ export function ExportModal({
     setVideoError(null);
     try {
       const { exportDeckToWebmBlob } = await import('../videoExporter.js');
-      const deckSnapshots = host.getAllSlideSnapshots();
+      const deckSnapshots = host.getFlowOrderedSlideSnapshots();
       const blob = await exportDeckToWebmBlob(deckSnapshots, {
         fps: 60,
         slideDurationSec: 3.0,
@@ -140,7 +144,7 @@ export function ExportModal({
   };
 
   const handleDownloadPdfDeck = () => {
-    const deckSnapshots = host.getAllSlideSnapshots();
+    const deckSnapshots = host.getFlowOrderedSlideSnapshots();
     const html = exportDeckToPrintHtml(deckSnapshots);
     const printWin = window.open('', '_blank', 'noopener,noreferrer');
     if (printWin) {
@@ -151,6 +155,27 @@ export function ExportModal({
     } else {
       const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
       triggerFileDownload(blob, `${baseFilename}-print-deck.html`);
+    }
+  };
+
+  const handleSaveWorkspace = () => {
+    const json = host.exportWorkspaceJson();
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    triggerFileDownload(blob, `mosaika-workspace-${slideCount}boards.mosaika`);
+    setWorkspaceMsg('Saved .mosaika workspace file.');
+    setTimeout(() => setWorkspaceMsg(null), 2200);
+  };
+
+  const handleOpenWorkspaceFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const raw = await file.text();
+    if (host.importWorkspaceJson(raw)) {
+      setWorkspaceMsg(`Loaded "${file.name}".`);
+      setTimeout(() => onClose(), 450);
+    } else {
+      setWorkspaceMsg('Invalid .mosaika workspace file.');
     }
   };
 
@@ -556,6 +581,57 @@ export function ExportModal({
               </pre>
             </div>
           )}
+
+          {/* Portable Offline Workspace File (.mosaika) — Phase C #6 */}
+          <div
+            className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl flex-wrap"
+            style={{ backgroundColor: well, border: `1px solid ${border}` }}
+          >
+            <input
+              ref={workspaceInputRef}
+              type="file"
+              accept=".mosaika,.json"
+              className="hidden"
+              onChange={(e) => void handleOpenWorkspaceFile(e)}
+            />
+            <div className="min-w-0">
+              <p className="text-[12px] font-semibold">Portable Workspace File (.mosaika)</p>
+              <p className="text-[11px] truncate" style={{ color: muted }}>
+                {workspaceMsg ||
+                  `Saves all ${slideCount} artboards, ${snapshot.stickyNotes.length} sticky notes & ${snapshot.connectors.length} arrows offline (or drop onto canvas).`}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-testid="btn-open-workspace"
+                onClick={() => workspaceInputRef.current?.click()}
+                className="h-8 px-3 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                style={{
+                  backgroundColor: surface,
+                  color: fg,
+                  border: `1px solid ${border}`,
+                }}
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>Open</span>
+              </button>
+              <button
+                type="button"
+                data-testid="btn-save-workspace"
+                onClick={handleSaveWorkspace}
+                className="h-8 px-3 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                style={{
+                  backgroundColor: surface,
+                  color: fg,
+                  border: `1px solid ${border}`,
+                }}
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save .mosaika</span>
+              </button>
+            </div>
+          </div>
 
           {/* Shareable Link Footer */}
           <div
