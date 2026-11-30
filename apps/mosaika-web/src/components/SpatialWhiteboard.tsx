@@ -1,0 +1,1079 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRightCircle,
+  Copy,
+  Download,
+  GripHorizontal,
+  LayoutGrid,
+  Maximize2,
+  Minus,
+  Plus,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { exportToSvg } from '../exporters.js';
+import type {
+  StickyColorId,
+  StudioSnapshot,
+  StudioStickyNote,
+  WebStudioHost,
+} from '../studioHost.js';
+import { StudioCanvas } from './StudioCanvas.js';
+
+export interface SpatialWhiteboardProps {
+  host: WebStudioHost;
+  snapshot: StudioSnapshot;
+  isDarkTheme: boolean;
+  showGridOverlay: boolean;
+  previewMode: 'desktop' | 'mobile';
+  focusSignal: number;
+  fitAllSignal?: number;
+  onSelectCards: (ids: string[]) => void;
+  onUpdateCardText: (cardId: string, text: string) => void;
+  onSetCardImage: (cardId: string, dataUrl: string) => void;
+  onSwapCardContents: (sourceId: string, targetId: string) => void;
+  onDeleteCard: (cardId: string) => void;
+  onResizeSplit: (
+    nodeId: string,
+    nextRatio: number,
+    snapHarmonic: boolean,
+    commit: boolean
+  ) => void;
+  onAddCard: () => void;
+  onOpenTemplates: (tab: 'showcases' | 'notes') => void;
+  onExportArtboard: () => void;
+  onToast: (message: string) => void;
+  children?: React.ReactNode;
+}
+
+const ADAPT_PRESETS: ReadonlyArray<{ id: string; label: string; dims: string }> = [
+  { id: 'ig-square', label: 'Instagram Square', dims: '1080×1080' },
+  { id: 'og-social', label: 'Social / OG Banner', dims: '1200×630' },
+  { id: 'ig-portrait', label: 'Instagram Portrait', dims: '1080×1350' },
+  { id: 'web-hero', label: 'Web Hero', dims: '1440×900' },
+  { id: 'poster-3x4', label: 'Editorial Poster', dims: '900×1200' },
+];
+
+const STICKY_STYLES: Record<
+  StickyColorId,
+  { bg: string; header: string; ink: string; dot: string; border: string }
+> = {
+  butter: {
+    bg: '#FEF9C3',
+    header: '#FEF08A',
+    ink: '#422006',
+    dot: '#EAB308',
+    border: 'rgba(161,98,7,0.18)',
+  },
+  mint: {
+    bg: '#DCFCE7',
+    header: '#BBF7D0',
+    ink: '#052E16',
+    dot: '#10B981',
+    border: 'rgba(5,150,105,0.18)',
+  },
+  sky: {
+    bg: '#E0F2FE',
+    header: '#BAE6FD',
+    ink: '#0C4A6E',
+    dot: '#0EA5E9',
+    border: 'rgba(2,132,199,0.18)',
+  },
+  blush: {
+    bg: '#FCE7F3',
+    header: '#FBCFE8',
+    ink: '#500724',
+    dot: '#EC4899',
+    border: 'rgba(219,39,119,0.18)',
+  },
+  lilac: {
+    bg: '#EDE9FE',
+    header: '#DDD6FE',
+    ink: '#2E1065',
+    dot: '#8B5CF6',
+    border: 'rgba(124,58,237,0.18)',
+  },
+};
+
+const STICKY_COLOR_ORDER: readonly StickyColorId[] = ['butter', 'mint', 'sky', 'blush', 'lilac'];
+
+function clampZoom(z: number): number {
+  return Math.max(0.15, Math.min(2.0, z));
+}
+
+function InactiveBoardPreview({
+  boardSnapshot,
+  isDarkTheme,
+}: {
+  boardSnapshot: StudioSnapshot;
+  isDarkTheme: boolean;
+}) {
+  const svgMarkup = useMemo(() => {
+    if (boardSnapshot.cards.length === 0) return null;
+    return exportToSvg(boardSnapshot);
+  }, [boardSnapshot]);
+
+  if (!svgMarkup) {
+    return (
+      <div
+        className="w-full h-full flex flex-col items-center justify-center text-center p-10"
+        style={{
+          backgroundColor: boardSnapshot.canvasBgHex || '#FFFFFF',
+          color: isDarkTheme ? '#71717A' : '#94A3B8',
+        }}
+      >
+        <div
+          className="px-6 py-4 rounded-2xl border border-dashed text-lg font-medium"
+          style={{
+            borderColor: isDarkTheme ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.16)',
+          }}
+        >
+          Blank Artboard · Click to edit
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="w-full h-full pointer-events-none select-none [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+      dangerouslySetInnerHTML={{ __html: svgMarkup }}
+    />
+  );
+}
+
+/**
+ * Spatial Canvas Phase B: Unlimited Pan & Zoom Whiteboard with:
+ * - Multiple movable Bento Artboards side-by-side
+ * - Freeform pastel Sticky Notes (drag onto any Artboard to auto-convert into a smart Bento card!)
+ * - 1-Click "+ Adapt Size" Sibling Boards
+ * - Auto-appearing Corner Minimap & 1-click "Tidy Boards"
+ */
+export function SpatialWhiteboard({
+  host,
+  snapshot,
+  isDarkTheme,
+  showGridOverlay,
+  previewMode,
+  focusSignal,
+  fitAllSignal = 0,
+  onSelectCards,
+  onUpdateCardText,
+  onSetCardImage,
+  onSwapCardContents,
+  onDeleteCard,
+  onResizeSplit,
+  onAddCard,
+  onOpenTemplates,
+  onExportArtboard,
+  onToast,
+  children,
+}: SpatialWhiteboardProps) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [viewportBox, setViewportBox] = useState<{ w: number; h: number }>({ w: 960, h: 760 });
+  const [camera, setCamera] = useState<{ panX: number; panY: number; zoom: number }>({
+    panX: 60,
+    panY: 70,
+    zoom: 0.58,
+  });
+  const [smoothCamera, setSmoothCamera] = useState(false);
+
+  const [panDrag, setPanDrag] = useState<{
+    startClientX: number;
+    startClientY: number;
+    origPanX: number;
+    origPanY: number;
+  } | null>(null);
+
+  const [boardDrag, setBoardDrag] = useState<{
+    index: number;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  const [stickyDrag, setStickyDrag] = useState<{
+    id: string;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+  const [dropTargetBoardIdx, setDropTargetBoardIdx] = useState<number | null>(null);
+
+  const [renamingBoardIdx, setRenamingBoardIdx] = useState<number | null>(null);
+  const [boardNameDraft, setBoardNameDraft] = useState('');
+  const [adaptMenuBoardIdx, setAdaptMenuBoardIdx] = useState<number | null>(null);
+
+  const initializedRef = useRef(false);
+
+  // Observe stage viewport size
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const w = Math.max(320, Math.round(entry.contentRect.width));
+      const h = Math.max(260, Math.round(entry.contentRect.height));
+      setViewportBox({ w, h });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const focusBoard = useCallback(
+    (boardIdx: number, animate = true) => {
+      const target = snapshot.slides[boardIdx] ?? snapshot.slides[0];
+      if (!target) return;
+      const padX = 92;
+      const padTop = 92;
+      const padBottom = 112;
+      const availW = Math.max(220, viewportBox.w - padX * 2);
+      const availH = Math.max(180, viewportBox.h - padTop - padBottom);
+      const zoom = clampZoom(Math.min(availW / target.canvasWidth, availH / target.canvasHeight, 1.0));
+      const panX = Math.round((viewportBox.w - target.canvasWidth * zoom) / 2 - target.boardX * zoom);
+      const panY = Math.round(
+        padTop + (availH - target.canvasHeight * zoom) / 2 - target.boardY * zoom
+      );
+      setSmoothCamera(animate);
+      setCamera({ panX, panY, zoom });
+    },
+    [snapshot.slides, viewportBox.h, viewportBox.w]
+  );
+
+  const fitAllBoards = useCallback(
+    (animate = true) => {
+      const boards = snapshot.slides;
+      if (boards.length === 0) return;
+
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+
+      for (const b of boards) {
+        minX = Math.min(minX, b.boardX);
+        minY = Math.min(minY, b.boardY - 48);
+        maxX = Math.max(maxX, b.boardX + b.canvasWidth);
+        maxY = Math.max(maxY, b.boardY + b.canvasHeight);
+      }
+      for (const n of snapshot.stickyNotes) {
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x + n.width);
+        maxY = Math.max(maxY, n.y + n.height);
+      }
+
+      const contentW = Math.max(320, maxX - minX);
+      const contentH = Math.max(240, maxY - minY);
+      const padX = 84;
+      const padTop = 76;
+      const padBottom = 108;
+      const availW = Math.max(220, viewportBox.w - padX * 2);
+      const availH = Math.max(180, viewportBox.h - padTop - padBottom);
+      const zoom = clampZoom(Math.min(availW / contentW, availH / contentH, 0.92));
+      const panX = Math.round((viewportBox.w - contentW * zoom) / 2 - minX * zoom);
+      const panY = Math.round(padTop + (availH - contentH * zoom) / 2 - minY * zoom);
+
+      setSmoothCamera(animate);
+      setCamera({ panX, panY, zoom });
+    },
+    [snapshot.slides, snapshot.stickyNotes, viewportBox.h, viewportBox.w]
+  );
+
+  // Initial fit on mount
+  useEffect(() => {
+    if (initializedRef.current || viewportBox.w <= 320) return;
+    initializedRef.current = true;
+    focusBoard(snapshot.activeSlideIndex, false);
+  }, [focusBoard, snapshot.activeSlideIndex, viewportBox.w]);
+
+  // Programmatic re-focus when user clicks a board in Left Artboards Panel or adds/adapts one
+  useEffect(() => {
+    if (focusSignal === 0) return;
+    focusBoard(snapshot.activeSlideIndex, true);
+  }, [focusSignal, focusBoard, snapshot.activeSlideIndex]);
+
+  // Programmatic fit-all when user drops a new Sticky Note beside the Artboard
+  useEffect(() => {
+    if (fitAllSignal === 0) return;
+    fitAllBoards(true);
+  }, [fitAllSignal, fitAllBoards]);
+
+  // All slide snapshots for rendering inactive boards cleanly
+  const allBoardSnapshots = useMemo(
+    () => host.getAllSlideSnapshots(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [host, snapshot.version]
+  );
+
+  // Wheel pan & Ctrl/Cmd+Wheel cursor-centered zoom
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setSmoothCamera(false);
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    if (e.ctrlKey || e.metaKey) {
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const factor = Math.exp(-e.deltaY * 0.0022);
+      setCamera((prev) => {
+        const nextZoom = clampZoom(prev.zoom * factor);
+        const worldX = (mx - prev.panX) / prev.zoom;
+        const worldY = (my - prev.panY) / prev.zoom;
+        return {
+          zoom: nextZoom,
+          panX: Math.round(mx - worldX * nextZoom),
+          panY: Math.round(my - worldY * nextZoom),
+        };
+      });
+    } else {
+      setCamera((prev) => ({
+        ...prev,
+        panX: Math.round(prev.panX - e.deltaX),
+        panY: Math.round(prev.panY - e.deltaY),
+      }));
+    }
+  };
+
+  // Global pointer tracking for smooth pan / artboard drag / sticky drag
+  useEffect(() => {
+    if (!panDrag && !boardDrag && !stickyDrag) return;
+
+    const findHitBoardIndex = (worldX: number, worldY: number): number | null => {
+      for (let i = 0; i < snapshot.slides.length; i++) {
+        const b = snapshot.slides[i]!;
+        if (
+          worldX >= b.boardX &&
+          worldX <= b.boardX + b.canvasWidth &&
+          worldY >= b.boardY &&
+          worldY <= b.boardY + b.canvasHeight
+        ) {
+          return i;
+        }
+      }
+      return null;
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (panDrag) {
+        const dx = e.clientX - panDrag.startClientX;
+        const dy = e.clientY - panDrag.startClientY;
+        setCamera((prev) => ({
+          ...prev,
+          panX: Math.round(panDrag.origPanX + dx),
+          panY: Math.round(panDrag.origPanY + dy),
+        }));
+      } else if (boardDrag) {
+        const dx = (e.clientX - boardDrag.startClientX) / camera.zoom;
+        const dy = (e.clientY - boardDrag.startClientY) / camera.zoom;
+        host.moveArtboard(boardDrag.index, boardDrag.origX + dx, boardDrag.origY + dy, false);
+      } else if (stickyDrag) {
+        const dx = (e.clientX - stickyDrag.startClientX) / camera.zoom;
+        const dy = (e.clientY - stickyDrag.startClientY) / camera.zoom;
+        const nextX = stickyDrag.origX + dx;
+        const nextY = stickyDrag.origY + dy;
+        host.updateStickyNote(stickyDrag.id, { x: nextX, y: nextY }, false);
+        const note = snapshot.stickyNotes.find((n) => n.id === stickyDrag.id);
+        const cx = nextX + (note?.width ?? 260) / 2;
+        const cy = nextY + (note?.height ?? 220) / 2;
+        setDropTargetBoardIdx(findHitBoardIndex(cx, cy));
+      }
+    };
+
+    const onUp = (e: PointerEvent) => {
+      if (boardDrag) {
+        const dx = (e.clientX - boardDrag.startClientX) / camera.zoom;
+        const dy = (e.clientY - boardDrag.startClientY) / camera.zoom;
+        host.moveArtboard(boardDrag.index, boardDrag.origX + dx, boardDrag.origY + dy, true);
+      } else if (stickyDrag) {
+        const dx = (e.clientX - stickyDrag.startClientX) / camera.zoom;
+        const dy = (e.clientY - stickyDrag.startClientY) / camera.zoom;
+        const nextX = stickyDrag.origX + dx;
+        const nextY = stickyDrag.origY + dy;
+        const note = snapshot.stickyNotes.find((n) => n.id === stickyDrag.id);
+        const cx = nextX + (note?.width ?? 260) / 2;
+        const cy = nextY + (note?.height ?? 220) / 2;
+        const targetIdx = findHitBoardIndex(cx, cy);
+        if (targetIdx !== null) {
+          const absorbed = host.absorbStickyNoteIntoArtboard(stickyDrag.id, targetIdx);
+          if (absorbed) {
+            onToast('Converted sticky note into a Bento card.');
+          }
+        } else {
+          host.updateStickyNote(stickyDrag.id, { x: nextX, y: nextY }, true);
+        }
+      }
+      setPanDrag(null);
+      setBoardDrag(null);
+      setStickyDrag(null);
+      setDropTargetBoardIdx(null);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [boardDrag, camera.zoom, host, onToast, panDrag, snapshot.slides, snapshot.stickyNotes, stickyDrag]);
+
+  // Mobile Preview mode delegates cleanly to StudioCanvas's 390px phone frame
+  if (previewMode === 'mobile') {
+    return (
+      <StudioCanvas
+        snapshot={snapshot}
+        isDarkTheme={isDarkTheme}
+        showGridOverlay={showGridOverlay}
+        previewMode="mobile"
+        onSelectCards={onSelectCards}
+        onUpdateCardText={onUpdateCardText}
+        onSetCardImage={onSetCardImage}
+        onSwapCardContents={onSwapCardContents}
+        onDeleteCard={onDeleteCard}
+        onResizeSplit={onResizeSplit}
+        onAddCard={onAddCard}
+        onOpenTemplates={onOpenTemplates}
+        onRenameArtboard={(title) => host.renameSlide(snapshot.activeSlideIndex, title)}
+        onDuplicateArtboard={() => {
+          host.duplicateSlide(snapshot.activeSlideIndex);
+          onToast('Duplicated artboard.');
+        }}
+        onExportArtboard={onExportArtboard}
+      >
+        {children}
+      </StudioCanvas>
+    );
+  }
+
+  const zoomStep = (delta: number) => {
+    setSmoothCamera(true);
+    setCamera((prev) => {
+      const nextZoom = clampZoom(+(prev.zoom + delta).toFixed(2));
+      const cx = viewportBox.w / 2;
+      const cy = viewportBox.h / 2;
+      const wx = (cx - prev.panX) / prev.zoom;
+      const wy = (cy - prev.panY) / prev.zoom;
+      return {
+        zoom: nextZoom,
+        panX: Math.round(cx - wx * nextZoom),
+        panY: Math.round(cy - wy * nextZoom),
+      };
+    });
+  };
+
+  // Minimap geometry (auto-appears when >1 board or sticky notes exist!)
+  const showMinimap = snapshot.slides.length > 1 || snapshot.stickyNotes.length > 0;
+  const minimapBounds = useMemo(() => {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const b of snapshot.slides) {
+      minX = Math.min(minX, b.boardX);
+      minY = Math.min(minY, b.boardY);
+      maxX = Math.max(maxX, b.boardX + b.canvasWidth);
+      maxY = Math.max(maxY, b.boardY + b.canvasHeight);
+    }
+    for (const n of snapshot.stickyNotes) {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + n.width);
+      maxY = Math.max(maxY, n.y + n.height);
+    }
+    const pad = 260;
+    minX -= pad;
+    minY -= pad;
+    maxX += pad;
+    maxY += pad;
+    return {
+      minX,
+      minY,
+      width: Math.max(600, maxX - minX),
+      height: Math.max(400, maxY - minY),
+    };
+  }, [snapshot.slides, snapshot.stickyNotes]);
+
+  const dotStep = Math.max(14, Math.round(28 * camera.zoom));
+  const dotColor = isDarkTheme ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.09)';
+  const uiBorder = isDarkTheme ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.10)';
+  const uiGlass = isDarkTheme ? 'rgba(20, 22, 27, 0.88)' : 'rgba(255, 255, 255, 0.90)';
+  const uiFg = isDarkTheme ? '#F4F4F5' : '#18181B';
+  const uiMuted = isDarkTheme ? '#9CA3AF' : '#64748B';
+
+  return (
+    <div
+      ref={viewportRef}
+      data-testid="spatial-whiteboard-stage"
+      onWheel={handleWheel}
+      onPointerDown={(e) => {
+        // Dragging empty whiteboard background or middle-mouse pans effortlessly
+        const target = e.target as HTMLElement;
+        const isBackground = target === e.currentTarget || target.dataset.whiteboardBg === '1';
+        if (isBackground || e.button === 1) {
+          e.preventDefault();
+          setSmoothCamera(false);
+          setAdaptMenuBoardIdx(null);
+          if (e.button === 0) {
+            onSelectCards([]);
+          }
+          setPanDrag({
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            origPanX: camera.panX,
+            origPanY: camera.panY,
+          });
+        }
+      }}
+      className={`relative flex-1 min-w-0 h-full overflow-hidden select-none ${
+        panDrag ? 'cursor-grabbing' : 'cursor-grab'
+      }`}
+      style={{
+        backgroundColor: isDarkTheme ? '#090A0D' : '#ECEFF4',
+        backgroundImage: `radial-gradient(${dotColor} 1.3px, transparent 1.3px)`,
+        backgroundSize: `${dotStep}px ${dotStep}px`,
+        backgroundPosition: `${camera.panX % dotStep}px ${camera.panY % dotStep}px`,
+      }}
+    >
+      {/* Infinite World Layer */}
+      <div
+        data-whiteboard-bg="1"
+        className="absolute left-0 top-0 origin-top-left"
+        style={{
+          transform: `translate3d(${camera.panX}px, ${camera.panY}px, 0) scale(${camera.zoom})`,
+          transition: smoothCamera ? 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+          willChange: 'transform',
+        }}
+      >
+        {/* All Artboards on the Infinite Whiteboard */}
+        {snapshot.slides.map((slide, idx) => {
+          const isActive = idx === snapshot.activeSlideIndex;
+          const isDropTarget = dropTargetBoardIdx === idx;
+          const isRenaming = renamingBoardIdx === idx;
+          const headerInvScale = Math.max(1, Math.min(2.1, 1 / Math.max(0.32, camera.zoom)));
+          const boardSnap = allBoardSnapshots[idx];
+
+          return (
+            <div
+              key={slide.id}
+              data-testid={`whiteboard-artboard-${idx}`}
+              className="absolute cursor-default"
+              style={{
+                left: slide.boardX,
+                top: slide.boardY,
+                width: slide.canvasWidth,
+                height: slide.canvasHeight,
+                zIndex: isActive ? 10 : 5,
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!isActive) {
+                  host.selectSlide(idx);
+                }
+              }}
+            >
+              {/* Draggable Figma-Style Floating Artboard Header (stacked cleanly above Artboard surface!) */}
+              <div
+                data-testid={isActive ? 'artboard-title-header' : `artboard-title-header-${idx}`}
+                className="absolute left-0 flex items-center justify-between gap-3 origin-bottom-left"
+                style={{
+                  bottom: slide.canvasHeight + 10,
+                  width: slide.canvasWidth / headerInvScale,
+                  transform: `scale(${headerInvScale})`,
+                  color: isDarkTheme ? '#9CA3AF' : '#64748B',
+                  zIndex: isActive ? 50 : 20,
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Left: Drag Handle + Editable Title + Dimensions */}
+                <div
+                  className="flex items-center gap-2 min-w-0 cursor-move py-1 pr-2 rounded-lg"
+                  title="Drag to move Artboard on whiteboard"
+                  onPointerDown={(e) => {
+                    if (isRenaming || (e.target as HTMLElement).tagName === 'INPUT') return;
+                    e.stopPropagation();
+                    setSmoothCamera(false);
+                    if (!isActive) host.selectSlide(idx);
+                    setBoardDrag({
+                      index: idx,
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      origX: slide.boardX,
+                      origY: slide.boardY,
+                    });
+                  }}
+                >
+                  <GripHorizontal className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                  {isRenaming ? (
+                    <input
+                      autoFocus
+                      type="text"
+                      data-testid="artboard-title-input"
+                      value={boardNameDraft}
+                      onChange={(e) => setBoardNameDraft(e.target.value)}
+                      onBlur={() => {
+                        if (boardNameDraft.trim()) host.renameSlide(idx, boardNameDraft);
+                        setRenamingBoardIdx(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          if (boardNameDraft.trim()) host.renameSlide(idx, boardNameDraft);
+                          setRenamingBoardIdx(null);
+                        }
+                        if (e.key === 'Escape') setRenamingBoardIdx(null);
+                      }}
+                      className="h-6 px-2 rounded-md text-[12px] font-semibold outline-none"
+                      style={{
+                        backgroundColor: isDarkTheme ? '#181A20' : '#FFFFFF',
+                        color: uiFg,
+                        border: `1px solid ${uiBorder}`,
+                      }}
+                    />
+                  ) : (
+                    <span
+                      data-testid={isActive ? 'artboard-title-label' : `artboard-title-label-${idx}`}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setBoardNameDraft(slide.title);
+                        setRenamingBoardIdx(idx);
+                      }}
+                      className="text-[12.5px] font-semibold truncate"
+                      style={{ color: isActive ? uiFg : uiMuted }}
+                    >
+                      {slide.title}
+                    </span>
+                  )}
+                  <span className="font-mono text-[10.5px] opacity-75 shrink-0">
+                    {slide.canvasWidth} × {slide.canvasHeight}
+                  </span>
+                  <span className="opacity-45">·</span>
+                  <span className="font-mono text-[10.5px] opacity-75 shrink-0">
+                    {slide.cardCount === 0
+                      ? 'Blank'
+                      : `${slide.cardCount} ${slide.cardCount === 1 ? 'card' : 'cards'}`}
+                  </span>
+                </div>
+
+                {/* Right: Active Board Quick Actions (+ Add card, + Adapt Size, Duplicate, Export) */}
+                {isActive && (
+                  <div className="flex items-center gap-1.5 shrink-0 relative">
+                    {snapshot.cards.length > 0 && snapshot.cards.length < 12 && (
+                      <button
+                        type="button"
+                        data-testid="header-btn-add-card"
+                        onClick={onAddCard}
+                        className="h-6 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer hover:opacity-85"
+                        style={{
+                          backgroundColor: isDarkTheme
+                            ? 'rgba(255,255,255,0.10)'
+                            : 'rgba(15,23,42,0.07)',
+                          color: uiFg,
+                        }}
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Add card</span>
+                      </button>
+                    )}
+
+                    {/* Idea #2: 1-Click "+ Adapt Size" Sibling Board */}
+                    <button
+                      type="button"
+                      data-testid="header-btn-adapt"
+                      onClick={() =>
+                        setAdaptMenuBoardIdx((prev) => (prev === idx ? null : idx))
+                      }
+                      title="Clone this board into a new size right beside it"
+                      className="h-6 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer hover:opacity-85"
+                      style={{
+                        backgroundColor: isDarkTheme
+                          ? 'rgba(255,255,255,0.10)'
+                          : 'rgba(15,23,42,0.07)',
+                        color: uiFg,
+                      }}
+                    >
+                      <Sparkles className="w-3 h-3" style={{ color: snapshot.brandAccentHex }} />
+                      <span>Adapt size</span>
+                    </button>
+
+                    {adaptMenuBoardIdx === idx && (
+                      <div
+                        data-testid="adapt-size-menu"
+                        className="absolute right-0 top-8 z-50 w-52 rounded-xl p-1.5 shadow-xl space-y-0.5"
+                        style={{
+                          backgroundColor: isDarkTheme ? '#181A20' : '#FFFFFF',
+                          border: `1px solid ${uiBorder}`,
+                          color: uiFg,
+                        }}
+                      >
+                        <div
+                          className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
+                          style={{ color: uiMuted }}
+                        >
+                          Spawn Adapted Sibling
+                        </div>
+                        {ADAPT_PRESETS.filter((p) => p.id !== slide.presetId).map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            data-testid={`adapt-preset-${p.id}`}
+                            onClick={() => {
+                              setAdaptMenuBoardIdx(null);
+                              const ok = host.adaptArtboardToPreset(idx, p.id);
+                              if (ok) {
+                                onToast(`Adapted "${slide.title}" to ${p.label}.`);
+                                setTimeout(() => fitAllBoards(true), 60);
+                              }
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg text-left text-[11.5px] flex items-center justify-between cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                          >
+                            <span className="font-medium">{p.label}</span>
+                            <span className="text-[10px] font-mono" style={{ color: uiMuted }}>
+                              {p.dims}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      title="Duplicate this artboard"
+                      onClick={() => {
+                        host.duplicateSlide(idx);
+                        onToast('Duplicated artboard.');
+                      }}
+                      className="w-6 h-6 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <Copy className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Export this artboard"
+                      onClick={onExportArtboard}
+                      className="w-6 h-6 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      <Download className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Artboard Frame: Active Interactive Canvas OR Crisp Vector Preview */}
+              {isActive ? (
+                <StudioCanvas
+                  snapshot={snapshot}
+                  isDarkTheme={isDarkTheme}
+                  showGridOverlay={showGridOverlay}
+                  previewMode="desktop"
+                  embeddedInWhiteboard
+                  externalZoom={camera.zoom}
+                  onSelectCards={onSelectCards}
+                  onUpdateCardText={onUpdateCardText}
+                  onSetCardImage={onSetCardImage}
+                  onSwapCardContents={onSwapCardContents}
+                  onDeleteCard={onDeleteCard}
+                  onResizeSplit={onResizeSplit}
+                  onAddCard={onAddCard}
+                  onOpenTemplates={onOpenTemplates}
+                  onRenameArtboard={(title) => host.renameSlide(idx, title)}
+                  onDuplicateArtboard={() => {
+                    host.duplicateSlide(idx);
+                    onToast('Duplicated artboard.');
+                  }}
+                  onExportArtboard={onExportArtboard}
+                />
+              ) : (
+                <div
+                  className="w-full h-full rounded-xl overflow-hidden cursor-pointer transition-shadow hover:ring-2 hover:ring-sky-400/70"
+                  style={{
+                    boxShadow: isDarkTheme
+                      ? '0 22px 54px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.09)'
+                      : '0 18px 46px rgba(15,23,42,0.10), 0 0 0 1px rgba(15,23,42,0.08)',
+                  }}
+                >
+                  {boardSnap && (
+                    <InactiveBoardPreview boardSnapshot={boardSnap} isDarkTheme={isDarkTheme} />
+                  )}
+                </div>
+              )}
+
+              {/* Idea #1: Luminous Drop Overlay when dragging a Sticky Note onto this Artboard */}
+              {isDropTarget && (
+                <div
+                  data-testid={`artboard-sticky-drop-overlay-${idx}`}
+                  className="absolute inset-0 rounded-xl pointer-events-none flex items-center justify-center z-40"
+                  style={{
+                    backgroundColor: 'rgba(14, 165, 233, 0.14)',
+                    border: '4px dashed #0EA5E9',
+                  }}
+                >
+                  <div
+                    className="px-6 py-3 rounded-2xl text-lg font-semibold shadow-xl"
+                    style={{
+                      backgroundColor: '#0EA5E9',
+                      color: '#FFFFFF',
+                      transform: `scale(${Math.max(1, 1 / Math.max(0.35, camera.zoom))})`,
+                    }}
+                  >
+                    Drop to convert into Bento card ✨
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Freeform Pastel Sticky Notes on the Infinite Whiteboard */}
+        {snapshot.stickyNotes.map((note: StudioStickyNote) => {
+          const st = STICKY_STYLES[note.color] ?? STICKY_STYLES.butter;
+          const isDraggingThis = stickyDrag?.id === note.id;
+
+          return (
+            <div
+              key={note.id}
+              data-testid={`sticky-note-${note.id}`}
+              className="absolute rounded-2xl flex flex-col overflow-hidden transition-shadow"
+              style={{
+                left: note.x,
+                top: note.y,
+                width: note.width,
+                height: note.height,
+                backgroundColor: st.bg,
+                color: st.ink,
+                border: `1.5px solid ${st.border}`,
+                boxShadow: isDraggingThis
+                  ? '0 28px 60px rgba(15,23,42,0.28)'
+                  : '0 14px 32px rgba(15,23,42,0.14)',
+                zIndex: isDraggingThis ? 60 : 25,
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Draggable Sticky Header */}
+              <div
+                data-testid={`sticky-drag-handle-${note.id}`}
+                className="px-3 py-2 flex items-center justify-between gap-2 cursor-move shrink-0"
+                style={{ backgroundColor: st.header }}
+                onPointerDown={(e) => {
+                  if ((e.target as HTMLElement).closest('button')) return;
+                  e.stopPropagation();
+                  setSmoothCamera(false);
+                  setStickyDrag({
+                    id: note.id,
+                    startClientX: e.clientX,
+                    startClientY: e.clientY,
+                    origX: note.x,
+                    origY: note.y,
+                  });
+                }}
+              >
+                <div className="flex items-center gap-1.5">
+                  {STICKY_COLOR_ORDER.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      title={`Color: ${c}`}
+                      onClick={() => host.updateStickyNote(note.id, { color: c }, true)}
+                      className="w-3 h-3 rounded-full cursor-pointer transition-transform hover:scale-125"
+                      style={{
+                        backgroundColor: STICKY_STYLES[c].dot,
+                        outline: note.color === c ? `2px solid ${st.ink}` : 'none',
+                        outlineOffset: '1px',
+                      }}
+                    />
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid={`sticky-to-card-${note.id}`}
+                    title="Send this sticky note straight into the active Artboard as a Bento card"
+                    onClick={() => {
+                      const ok = host.absorbStickyNoteIntoArtboard(
+                        note.id,
+                        snapshot.activeSlideIndex
+                      );
+                      if (ok) {
+                        onToast('Converted sticky note into a Bento card.');
+                      }
+                    }}
+                    className="h-5 px-1.5 rounded-md text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-black/10"
+                  >
+                    <ArrowRightCircle className="w-3 h-3" />
+                    <span>To Card</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Delete sticky note"
+                    data-testid={`sticky-delete-${note.id}`}
+                    onClick={() => host.deleteStickyNote(note.id)}
+                    className="w-5 h-5 rounded-md inline-flex items-center justify-center cursor-pointer hover:bg-black/10"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Sticky Note Body */}
+              <textarea
+                aria-label="Sticky note text"
+                data-testid={`sticky-textarea-${note.id}`}
+                value={note.text}
+                onChange={(e) => host.updateStickyNote(note.id, { text: e.target.value }, false)}
+                onBlur={() => host.updateStickyNote(note.id, { text: note.text }, true)}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="flex-1 w-full p-3.5 bg-transparent resize-none outline-none text-[14px] leading-snug font-medium"
+                style={{ color: st.ink }}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Auto-Appearing Corner Minimap (Bottom-Right — zero overlap with centered FloatingDock!) */}
+      {showMinimap && (
+        <div
+          data-testid="whiteboard-minimap"
+          className="absolute bottom-4 right-4 z-20 w-[152px] h-[92px] rounded-xl p-2 shadow-lg cursor-pointer overflow-hidden"
+          style={{
+            backgroundColor: uiGlass,
+            backdropFilter: 'blur(16px)',
+            border: `1px solid ${uiBorder}`,
+          }}
+          title="Click anywhere on minimap to pan camera"
+          onClick={(e) => {
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            const nx = (e.clientX - rect.left) / rect.width;
+            const ny = (e.clientY - rect.top) / rect.height;
+            const targetWorldX = minimapBounds.minX + nx * minimapBounds.width;
+            const targetWorldY = minimapBounds.minY + ny * minimapBounds.height;
+            setSmoothCamera(true);
+            setCamera((prev) => ({
+              ...prev,
+              panX: Math.round(viewportBox.w / 2 - targetWorldX * prev.zoom),
+              panY: Math.round(viewportBox.h / 2 - targetWorldY * prev.zoom),
+            }));
+          }}
+        >
+          <svg
+            viewBox={`${minimapBounds.minX} ${minimapBounds.minY} ${minimapBounds.width} ${minimapBounds.height}`}
+            className="w-full h-full block"
+          >
+            {snapshot.slides.map((b, i) => (
+              <rect
+                key={b.id}
+                x={b.boardX}
+                y={b.boardY}
+                width={b.canvasWidth}
+                height={b.canvasHeight}
+                rx={40}
+                fill={i === snapshot.activeSlideIndex ? snapshot.brandAccentHex : uiMuted}
+                fillOpacity={i === snapshot.activeSlideIndex ? 0.5 : 0.25}
+                stroke={i === snapshot.activeSlideIndex ? snapshot.brandAccentHex : uiMuted}
+                strokeWidth={28}
+              />
+            ))}
+            {snapshot.stickyNotes.map((n) => (
+              <rect
+                key={n.id}
+                x={n.x}
+                y={n.y}
+                width={n.width}
+                height={n.height}
+                rx={24}
+                fill={STICKY_STYLES[n.color]?.dot ?? '#EAB308'}
+                fillOpacity={0.85}
+              />
+            ))}
+            {/* Current Camera Viewport Box */}
+            <rect
+              x={-camera.panX / camera.zoom}
+              y={-camera.panY / camera.zoom}
+              width={viewportBox.w / camera.zoom}
+              height={viewportBox.h / camera.zoom}
+              rx={30}
+              fill="none"
+              stroke="#0EA5E9"
+              strokeWidth={36}
+            />
+          </svg>
+        </div>
+      )}
+
+      {/* Calm Top-Right Zoom & Tidy Controls (completely clear of centered bottom FloatingDock) */}
+      <div
+        data-testid="whiteboard-zoom-bar"
+        className="absolute top-3.5 right-4 z-20 flex items-center gap-0.5 px-1.5 py-1 rounded-full shadow-lg text-[11px]"
+        style={{
+          backgroundColor: uiGlass,
+          backdropFilter: 'blur(16px)',
+          border: `1px solid ${uiBorder}`,
+          color: uiFg,
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          data-testid="btn-zoom-out"
+          onClick={() => zoomStep(-0.12)}
+          title="Zoom out"
+          className="w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+        >
+          <Minus className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          data-testid="btn-zoom-reset"
+          onClick={() => focusBoard(snapshot.activeSlideIndex, true)}
+          title="Center active artboard"
+          className="px-1.5 h-7 rounded-full font-mono text-[11px] font-medium tabular-nums cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+        >
+          {Math.round(camera.zoom * 100)}%
+        </button>
+        <button
+          type="button"
+          data-testid="btn-zoom-in"
+          onClick={() => zoomStep(0.12)}
+          title="Zoom in"
+          className="w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+        >
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+        <span className="h-3.5 w-px mx-0.5" style={{ backgroundColor: uiBorder }} />
+        <button
+          type="button"
+          data-testid="btn-zoom-fit"
+          onClick={() => fitAllBoards(true)}
+          title="Fit all boards & sticky notes in view"
+          className="h-7 px-2 rounded-full inline-flex items-center gap-1 font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+        >
+          <Maximize2 className="w-3 h-3" />
+          <span className="hidden xl:inline">Fit</span>
+        </button>
+        {snapshot.slides.length > 1 && (
+          <button
+            type="button"
+            data-testid="btn-tidy-boards"
+            onClick={() => {
+              host.tidyArtboards();
+              setTimeout(() => fitAllBoards(true), 40);
+              onToast('Tidied artboards into an aligned row.');
+            }}
+            title="Align all artboards neatly into a clean row"
+            className="h-7 px-2 rounded-full inline-flex items-center gap-1 font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            <LayoutGrid className="w-3 h-3" />
+            <span className="hidden xl:inline">Tidy</span>
+          </button>
+        )}
+      </div>
+
+      {/* Floating Bottom Dock Slot */}
+      {children}
+    </div>
+  );
+}

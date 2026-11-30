@@ -37,6 +37,8 @@ export interface StudioCanvasProps {
   onRenameArtboard: (title: string) => void;
   onDuplicateArtboard: () => void;
   onExportArtboard: () => void;
+  embeddedInWhiteboard?: boolean;
+  externalZoom?: number;
   children?: React.ReactNode;
 }
 
@@ -136,6 +138,8 @@ export function StudioCanvas({
   onRenameArtboard,
   onDuplicateArtboard,
   onExportArtboard,
+  embeddedInWhiteboard = false,
+  externalZoom,
   children,
 }: StudioCanvasProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -304,7 +308,10 @@ export function StudioCanvas({
     }
   };
 
-  const uiScaleInv = Math.max(0.75, Math.min(2.2, 1 / Math.max(0.3, fittedArtboard.scale)));
+  const effectiveScale = embeddedInWhiteboard ? (externalZoom ?? 0.65) : fittedArtboard.scale;
+  const frameWidth = embeddedInWhiteboard ? snapshot.canvasWidth : fittedArtboard.width;
+  const frameHeight = embeddedInWhiteboard ? snapshot.canvasHeight : fittedArtboard.height;
+  const uiScaleInv = Math.max(0.75, Math.min(2.6, 1 / Math.max(0.25, effectiveScale)));
   const badgeFontPx = Math.round(11 * uiScaleInv);
 
   // Mobile Responsive Preview Frame (Wave 4 #13)
@@ -453,28 +460,16 @@ export function StudioCanvas({
     );
   }
 
-  return (
+  const titleHeader = (
     <div
-      ref={stageRef}
-      className="relative flex-1 min-w-0 h-full flex flex-col items-center justify-center overflow-hidden select-none pb-12"
+      data-testid="artboard-title-header"
+      className="flex items-center justify-between mb-2.5 px-1 text-[11.5px] tracking-tight"
       style={{
-        backgroundColor: isDarkTheme ? '#090A0D' : '#EEF0F4',
+        width: fittedArtboard.width,
+        color: isDarkTheme ? '#9CA3AF' : '#64748B',
       }}
-      onClick={() => {
-        setEditingCardId(null);
-        onSelectCards([]);
-      }}
+      onClick={(e) => e.stopPropagation()}
     >
-      {/* Figma-Style Floating Artboard Title Header */}
-      <div
-        data-testid="artboard-title-header"
-        className="flex items-center justify-between mb-2.5 px-1 text-[11.5px] tracking-tight"
-        style={{
-          width: fittedArtboard.width,
-          color: isDarkTheme ? '#9CA3AF' : '#64748B',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="flex items-center gap-2 min-w-0">
           {renamingBoard ? (
             <input
@@ -563,25 +558,33 @@ export function StudioCanvas({
           </button>
         </div>
       </div>
+  );
 
-      {/* Centered Artboard Frame */}
+  const artboardFrame = (
       <div
         data-testid="studio-artboard-frame"
-        className="relative rounded-xl overflow-hidden transition-[width,height] duration-150"
+        className="relative rounded-xl overflow-hidden"
         style={{
-          width: fittedArtboard.width,
-          height: fittedArtboard.height,
+          width: frameWidth,
+          height: frameHeight,
           boxShadow: isDarkTheme
             ? '0 28px 70px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.10)'
             : '0 24px 64px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.07)',
+        }}
+        onClick={(e) => {
+          if (embeddedInWhiteboard) {
+            e.stopPropagation();
+            setEditingCardId(null);
+            onSelectCards([]);
+          }
         }}
       >
         <svg
           ref={svgRef}
           data-testid="studio-artboard-svg"
           viewBox={`0 0 ${snapshot.canvasWidth} ${snapshot.canvasHeight}`}
-          width={fittedArtboard.width}
-          height={fittedArtboard.height}
+          width={frameWidth}
+          height={frameHeight}
           className="block w-full h-full"
         >
           <defs>
@@ -1476,7 +1479,26 @@ export function StudioCanvas({
           </div>
         )}
       </div>
+  );
 
+  if (embeddedInWhiteboard) {
+    return artboardFrame;
+  }
+
+  return (
+    <div
+      ref={stageRef}
+      className="relative flex-1 min-w-0 h-full flex flex-col items-center justify-center overflow-hidden select-none pb-12"
+      style={{
+        backgroundColor: isDarkTheme ? '#090A0D' : '#EEF0F4',
+      }}
+      onClick={() => {
+        setEditingCardId(null);
+        onSelectCards([]);
+      }}
+    >
+      {titleHeader}
+      {artboardFrame}
       {/* Floating Bottom Dock Slot */}
       {children}
     </div>

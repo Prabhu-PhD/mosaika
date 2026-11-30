@@ -571,4 +571,46 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     expect(back.canvasHeight).toBe(900);
     expect(back.cards).toHaveLength(3);
   });
+
+  it('supports Spatial Canvas Phase B: movable artboards, Tidy Boards, +Adapt Size sibling, and Sticky Note -> Smart Bento Card conversion', () => {
+    const host = new WebStudioHost({ skipDefaultSeed: false });
+    const origCount = host.getSnapshot().cards.length;
+
+    // 1. 1-Click +Adapt Size spawns a 1080x1080 Square sibling right beside Web Hero
+    const adapted = host.adaptArtboardToPreset(0, 'ig-square');
+    expect(adapted).toBe(true);
+    const afterAdapt = host.getSnapshot();
+    expect(afterAdapt.slides).toHaveLength(2);
+    expect(afterAdapt.activeSlideIndex).toBe(1);
+    expect(afterAdapt.slides[0]!.canvasWidth).toBe(1440);
+    expect(afterAdapt.slides[0]!.canvasHeight).toBe(900);
+    expect(afterAdapt.canvasWidth).toBe(1080);
+    expect(afterAdapt.canvasHeight).toBe(1080);
+    expect(afterAdapt.cards).toHaveLength(origCount);
+    expect(afterAdapt.slides[1]!.boardX).toBeGreaterThan(afterAdapt.slides[0]!.boardX);
+
+    // 2. Move Artboard freely on infinite whiteboard, then Tidy Boards back into an aligned row
+    host.moveArtboard(1, 3200, -450, true);
+    expect(host.getSnapshot().slides[1]!.boardX).toBe(3200);
+    expect(host.getSnapshot().slides[1]!.boardY).toBe(-450);
+
+    host.tidyArtboards();
+    const tidied = host.getSnapshot().slides;
+    expect(tidied[0]!.boardX).toBe(0);
+    expect(tidied[1]!.boardX).toBe(1440 + 180);
+
+    // 3. Add a KPI Sticky Note and absorb it into Artboard 0 -> auto-detected as KPI card!
+    const note = host.addStickyNote(-300, 120, 'mint', '## $9.2M (+210% YoY)\nNet Revenue');
+    expect(host.getSnapshot().stickyNotes).toHaveLength(1);
+    expect(note.color).toBe('mint');
+
+    const absorbed = host.absorbStickyNoteIntoArtboard(note.id, 0);
+    expect(absorbed).toBe(true);
+    const finalSnap = host.getSnapshot();
+    expect(finalSnap.stickyNotes).toHaveLength(0);
+    expect(finalSnap.activeSlideIndex).toBe(0);
+    expect(finalSnap.cards).toHaveLength(origCount + 1);
+    const kpiCard = finalSnap.cards.find((c) => c.text.includes('$9.2M'));
+    expect(kpiCard?.blockType).toBe('kpi');
+  });
 });

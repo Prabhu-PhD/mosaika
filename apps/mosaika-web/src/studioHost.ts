@@ -58,7 +58,7 @@ import {
   type CardWidgetVariant,
 } from './cardBlocks.js';
 import { CANVAS_PRESETS, computeArtboardContentRect } from './presets.js';
-import type { NotesToBentoPlan } from './notesToBento.js';
+import { parseNotesToBentoPlan, type NotesToBentoPlan } from './notesToBento.js';
 import type { ShowcaseCardSeed, StudioShowcase } from './showcases.js';
 import type {
   ArtboardBackdropId,
@@ -139,6 +139,18 @@ interface StudioSlideRecord {
   cards: StudioCard[];
 }
 
+export type StickyColorId = 'butter' | 'mint' | 'sky' | 'blush' | 'lilac';
+
+export interface StudioStickyNote {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text: string;
+  color: StickyColorId;
+}
+
 export interface StudioSnapshot {
   canvasWidth: number;
   canvasHeight: number;
@@ -160,6 +172,7 @@ export interface StudioSnapshot {
   savedBlueprints: SavedBentoBlueprint[];
   slides: StudioSlideSummary[];
   activeSlideIndex: number;
+  stickyNotes: StudioStickyNote[];
   canUndo: boolean;
   canRedo: boolean;
   canSeedBack: boolean;
@@ -262,6 +275,8 @@ export class WebStudioHost implements IBentoHost {
   private slides: StudioSlideRecord[] = [];
   private activeSlideIndex = 0;
   private slideSeq = 1;
+  private stickyNotes: StudioStickyNote[] = [];
+  private stickySeq = 1;
   private seedTrail: number[] = [48219];
   private seedIndex = 0;
   private undoStack: StudioUndoRecord[] = [];
@@ -648,14 +663,15 @@ export class WebStudioHost implements IBentoHost {
         globalThis.localStorage.removeItem(STORAGE_KEY);
       }
 
-      // Persist full Multi-Board workspace whenever >1 artboards exist
-      if (this.slides.length > 1) {
+      // Persist full Multi-Board workspace whenever >1 artboards OR sticky notes exist
+      if (this.slides.length > 1 || this.stickyNotes.length > 0) {
         this.syncActiveSlideRecord();
         const deckPayload = {
           w: this.canvasWidth,
           h: this.canvasHeight,
           pad: this.canvasPadding,
           activeSlideIndex: this.activeSlideIndex,
+          stickyNotes: this.stickyNotes,
           slides: this.slides.map((s) => ({
             ...s,
             backdropImageUrl:
@@ -678,6 +694,48 @@ export class WebStudioHost implements IBentoHost {
     }
   }
 
+  private syncCardSeqFromSlides(): void {
+    let maxCard = this.cardSeq;
+    const scanCards = (list: StudioCard[]) => {
+      const seen = new Set<string>();
+      for (const c of list) {
+        const m = /^card_(\d+)$/.exec(c.id);
+        if (m) {
+          const n = Number.parseInt(m[1]!, 10);
+          if (Number.isFinite(n) && n >= maxCard) {
+            maxCard = n + 1;
+          }
+        }
+        if (seen.has(c.id)) {
+          c.id = `card_${maxCard++}`;
+        }
+        seen.add(c.id);
+      }
+    };
+    scanCards(this.cards);
+    for (const s of this.slides) {
+      scanCards(s.cards);
+    }
+    this.cardSeq = maxCard;
+
+    let maxSticky = this.stickySeq;
+    const seenStickies = new Set<string>();
+    for (const n of this.stickyNotes) {
+      const m = /^sticky_(\d+)$/.exec(n.id);
+      if (m) {
+        const num = Number.parseInt(m[1]!, 10);
+        if (Number.isFinite(num) && num >= maxSticky) {
+          maxSticky = num + 1;
+        }
+      }
+      if (seenStickies.has(n.id)) {
+        n.id = `sticky_${maxSticky++}`;
+      }
+      seenStickies.add(n.id);
+    }
+    this.stickySeq = maxSticky;
+  }
+
   private tryRestoreFromLocalStorage(): boolean {
     try {
       if (typeof globalThis.localStorage === 'undefined') return false;
@@ -691,6 +749,7 @@ export class WebStudioHost implements IBentoHost {
           pad?: number;
           activeSlideIndex?: number;
           slides?: StudioSlideRecord[];
+          stickyNotes?: StudioStickyNote[];
         };
         if (
           typeof parsedDeck.w === 'number' &&
@@ -704,12 +763,15 @@ export class WebStudioHost implements IBentoHost {
           this.presetId = this.detectPresetId(this.canvasWidth, this.canvasHeight);
           this.slides = parsedDeck.slides;
           this.slideSeq = parsedDeck.slides.length + 1;
+          this.stickyNotes = Array.isArray(parsedDeck.stickyNotes) ? parsedDeck.stickyNotes : [];
+          this.stickySeq = this.stickyNotes.length + 1;
           this.activeSlideIndex = Math.max(
             0,
             Math.min(parsedDeck.slides.length - 1, parsedDeck.activeSlideIndex ?? 0)
           );
           const activeSlide = this.slides[this.activeSlideIndex]!;
           this.loadSlideRecordIntoActiveCanvas(activeSlide);
+          this.syncCardSeqFromSlides();
           this.seedTrail = [this.activeDoc?.params.seed ?? 48219];
           this.seedIndex = 0;
           return true;
@@ -802,6 +864,7 @@ export class WebStudioHost implements IBentoHost {
         };
       }),
       activeSlideIndex: this.activeSlideIndex,
+      stickyNotes: this.stickyNotes.map((n) => ({ ...n })),
       canUndo: this.undoStack.length > 0,
       canRedo: this.redoStack.length > 0,
       canSeedBack: this.seedIndex > 0,
@@ -1573,6 +1636,7 @@ export class WebStudioHost implements IBentoHost {
     this.hoverMode = cloned.hoverMode ?? 'lift';
     this.activeDoc = cloned.activeDoc;
     this.cards = cloned.cards;
+    this.syncCardSeqFromSlides();
     this.selectedCardIds = [];
   }
 
@@ -1758,6 +1822,244 @@ export class WebStudioHost implements IBentoHost {
     target.customTitle = true;
     this.persistToLocalStorage();
     this.emitChange(false);
+  }
+
+  // --- Spatial Canvas Phase B: Movable Artboards, Tidy, + Adapt Size & Freeform Sticky Notes ---
+
+  public moveArtboard(index: number, nextX: number, nextY: number, commit = true): void {
+    if (index < 0 || index >= this.slides.length) return;
+    this.syncActiveSlideRecord();
+    const target = this.slides[index];
+    if (!target) return;
+    target.boardX = Math.round(nextX);
+    target.boardY = Math.round(nextY);
+    if (commit) {
+      this.persistToLocalStorage();
+    }
+    this.emitChange(false);
+  }
+
+  public tidyArtboards(): void {
+    this.syncActiveSlideRecord();
+    const gap = 180;
+    const maxH = this.slides.reduce((acc, s) => Math.max(acc, s.canvasHeight || 900), 900);
+    let cursorX = 0;
+    for (const slide of this.slides) {
+      const h = slide.canvasHeight || 900;
+      const w = slide.canvasWidth || 1440;
+      slide.boardX = cursorX;
+      slide.boardY = Math.round((maxH - h) / 2);
+      cursorX += w + gap;
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * Idea #2: 1-Click "+ Adapt Size" Sibling Board.
+   * Clones the source artboard's content, widgets, and brand theme onto a new size right beside it.
+   */
+  public adaptArtboardToPreset(sourceIndex: number, targetPresetId: string): boolean {
+    if (sourceIndex < 0 || sourceIndex >= this.slides.length) return false;
+    const preset = CANVAS_PRESETS.find((p) => p.id === targetPresetId);
+    if (!preset) return false;
+
+    this.syncActiveSlideRecord();
+    this.pushUndo();
+
+    const source = JSON.parse(JSON.stringify(this.slides[sourceIndex]!)) as StudioSlideRecord;
+    const sourceCards = [...source.cards].sort((a, b) => {
+      if (a.role === 'hero' && b.role !== 'hero') return -1;
+      if (b.role === 'hero' && a.role !== 'hero') return 1;
+      return a.zOrderIndex - b.zOrderIndex;
+    });
+
+    const rect = computeArtboardContentRect(preset.width, preset.height, preset.defaultPadding);
+    const shortPresetLabel = preset.label.split('(')[0]?.trim() || preset.id;
+    const nextX = (source.boardX ?? 0) + (source.canvasWidth || 1440) + 180;
+    const nextY = source.boardY ?? 0;
+
+    // Reserve new slide slot FIRST so applyDocumentDirectly's syncActiveSlideRecord NEVER overwrites source!
+    const placeholderRecord: StudioSlideRecord = {
+      ...source,
+      id: `slide_${this.slideSeq++}`,
+      title: `${source.title} · ${shortPresetLabel}`,
+      customTitle: true,
+      presetId: preset.id,
+      canvasWidth: preset.width,
+      canvasHeight: preset.height,
+      canvasPadding: preset.defaultPadding,
+      boardX: nextX,
+      boardY: nextY,
+      activeDoc: null,
+      cards: [],
+    };
+    this.slides.push(placeholderRecord);
+    this.activeSlideIndex = this.slides.length - 1;
+
+    this.presetId = preset.id;
+    this.canvasWidth = preset.width;
+    this.canvasHeight = preset.height;
+    this.canvasPadding = preset.defaultPadding;
+    this.canvasBgHex = source.canvasBgHex;
+    this.brandAccentHex = source.brandAccentHex;
+    this.backdrop = source.backdrop;
+    this.backdropImageUrl = source.backdropImageUrl;
+    this.grainEnabled = source.grainEnabled;
+    this.cornerStyle = source.cornerStyle;
+    this.fontPairing = source.fontPairing;
+    this.hoverMode = source.hoverMode ?? 'lift';
+
+    if (sourceCards.length >= 2 && source.activeDoc) {
+      const created = createIntentBentoDocument(rect, source.activeDoc.params.intent, {
+        count: Math.max(2, Math.min(12, sourceCards.length)),
+        gutterPt: source.activeDoc.params.gutterPt,
+        radiusPt: source.activeDoc.params.radiusPt,
+        seed: source.activeDoc.params.seed,
+        stylePreset: source.activeDoc.params.stylePreset,
+        hierarchyMode: source.activeDoc.params.hierarchyMode,
+      });
+      if (created.ok) {
+        this.applyCardSeedsToDocument(
+          created.value,
+          sourceCards.map((c) => ({
+            text: c.text,
+            blockType: c.blockType,
+            widgetVariant: c.widgetVariant,
+            kicker: c.kicker,
+            icon: c.icon,
+            textAlign: c.textAlign,
+            surfaceTreatment: c.surfaceTreatment,
+            pattern: c.pattern,
+          }))
+        );
+        this.cards.forEach((dst, idx) => {
+          const src = sourceCards[idx];
+          if (src?.imageDataUrl) {
+            dst.imageDataUrl = src.imageDataUrl;
+            dst.hasScrim = src.hasScrim;
+          }
+        });
+      }
+    } else if (sourceCards.length === 1) {
+      this.cards = [];
+      this.activeDoc = null;
+      const added = this.addCard();
+      if (added) {
+        const src = sourceCards[0]!;
+        added.text = src.text;
+        added.blockType = src.blockType;
+        added.widgetVariant = src.widgetVariant;
+        added.kicker = src.kicker;
+        added.icon = src.icon;
+        added.textAlign = src.textAlign;
+        added.surfaceTreatment = src.surfaceTreatment;
+        added.pattern = src.pattern;
+        added.imageDataUrl = src.imageDataUrl;
+        added.hasScrim = src.hasScrim;
+      }
+    } else {
+      this.cards = [];
+      this.activeDoc = null;
+    }
+
+    this.selectedCardIds = [];
+    this.syncActiveSlideRecord();
+    this.persistToLocalStorage();
+    this.emitChange(true);
+    return true;
+  }
+
+  public addStickyNote(
+    x?: number,
+    y?: number,
+    color?: StickyColorId,
+    text = ''
+  ): StudioStickyNote {
+    this.syncActiveSlideRecord();
+    const activeBoard = this.slides[this.activeSlideIndex];
+    const defaultX = (activeBoard?.boardX ?? 0) - 340;
+    const defaultY = (activeBoard?.boardY ?? 0) + (this.stickyNotes.length % 4) * 56;
+    const paletteOrder: StickyColorId[] = ['butter', 'mint', 'sky', 'blush', 'lilac'];
+    const autoColor =
+      color ?? paletteOrder[this.stickyNotes.length % paletteOrder.length]!;
+
+    const note: StudioStickyNote = {
+      id: `sticky_${this.stickySeq++}`,
+      x: Math.round(x ?? defaultX),
+      y: Math.round(y ?? defaultY),
+      width: 260,
+      height: 220,
+      text:
+        text ||
+        'Quick idea...\nTip: Drag this sticky note onto any Artboard to turn it into a Bento card!',
+      color: autoColor,
+    };
+    this.stickyNotes.push(note);
+    this.persistToLocalStorage();
+    this.emitChange(false);
+    return note;
+  }
+
+  public updateStickyNote(
+    id: string,
+    patch: Partial<Pick<StudioStickyNote, 'x' | 'y' | 'text' | 'color'>>,
+    commit = true
+  ): void {
+    const note = this.stickyNotes.find((n) => n.id === id);
+    if (!note) return;
+    if (typeof patch.x === 'number') note.x = Math.round(patch.x);
+    if (typeof patch.y === 'number') note.y = Math.round(patch.y);
+    if (typeof patch.text === 'string') note.text = patch.text;
+    if (patch.color) note.color = patch.color;
+    if (commit) {
+      this.persistToLocalStorage();
+    }
+    this.emitChange(false);
+  }
+
+  public deleteStickyNote(id: string): void {
+    const prevLen = this.stickyNotes.length;
+    this.stickyNotes = this.stickyNotes.filter((n) => n.id !== id);
+    if (this.stickyNotes.length === prevLen) return;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * Idea #1: Drag a freeform Sticky Note onto any Bento Artboard -> auto-converts it into
+   * a structured Bento card (auto-detecting KPI, Chart, QR, Checklist, Quote, Code, or Text)!
+   */
+  public absorbStickyNoteIntoArtboard(stickyId: string, boardIndex: number): boolean {
+    const note = this.stickyNotes.find((n) => n.id === stickyId);
+    if (!note || boardIndex < 0 || boardIndex >= this.slides.length) return false;
+
+    if (boardIndex !== this.activeSlideIndex) {
+      this.selectSlide(boardIndex);
+    }
+
+    // Prefix a dummy title chunk so the sticky note is classified as a smart widget (KPI/Chart/QR/etc.) rather than forced Hero text
+    const trimmedNote = note.text.trim();
+    const parsed = parseNotesToBentoPlan(`# Note\n\n${trimmedNote}`);
+    const seed = parsed.cards[1] ?? parsed.cards[0] ?? {
+      text: trimmedNote || 'New Idea',
+      blockType: 'text' as CardBlockType,
+    };
+
+    const added = this.addCard();
+    if (!added) return false;
+
+    added.text = seed.text;
+    added.blockType = seed.blockType ?? 'text';
+    if (seed.widgetVariant) added.widgetVariant = seed.widgetVariant;
+    if (seed.kicker) added.kicker = seed.kicker;
+    if (seed.icon) added.icon = seed.icon;
+
+    this.stickyNotes = this.stickyNotes.filter((n) => n.id !== stickyId);
+    this.selectedCardIds = [added.id];
+    this.persistToLocalStorage();
+    this.emitChange(true);
+    return true;
   }
 
   public addSlide(duplicateCurrent = false): void {

@@ -8,6 +8,7 @@ import {
   PanelLeft,
   Redo2,
   Sparkles,
+  StickyNote,
   Sun,
   Undo2,
   X,
@@ -16,8 +17,8 @@ import { ArtboardsPanel } from './components/ArtboardsPanel.js';
 import { ExportModal } from './components/ExportModal.js';
 import { FloatingDock } from './components/FloatingDock.js';
 import { RemixModal, type TemplatesModalTab } from './components/RemixModal.js';
+import { SpatialWhiteboard } from './components/SpatialWhiteboard.js';
 import { SplashScreen } from './components/SplashScreen.js';
-import { StudioCanvas } from './components/StudioCanvas.js';
 import { StudioInspector } from './components/StudioInspector.js';
 import { decodeSharePayload, encodeSharePayload } from './exporters.js';
 import { CANVAS_PRESETS } from './presets.js';
@@ -43,6 +44,8 @@ export function App() {
   const [artboardsOpen, setArtboardsOpen] = useState<boolean>(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 1024
   );
+  const [focusSignal, setFocusSignal] = useState(0);
+  const [fitAllSignal, setFitAllSignal] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templatesTab, setTemplatesTab] = useState<TemplatesModalTab>('showcases');
@@ -242,6 +245,22 @@ export function App() {
             <Sparkles className="w-3.5 h-3.5" style={{ color: snapshot.brandAccentHex }} />
             <span>Templates</span>
           </button>
+
+          <button
+            type="button"
+            data-testid="topbar-btn-sticky"
+            onClick={() => {
+              host.addStickyNote();
+              setFitAllSignal((s) => s + 1);
+              showToast('Added sticky note · Drag it onto any Artboard to turn it into a card.');
+            }}
+            title="Drop a freeform sticky note on the whiteboard"
+            className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            style={{ backgroundColor: well, color: fg }}
+          >
+            <StickyNote className="w-3.5 h-3.5 text-amber-500" />
+            <span className="hidden md:inline">Sticky</span>
+          </button>
         </div>
 
         {/* Center: Format Preset Pill + Compact W × H */}
@@ -387,14 +406,18 @@ export function App() {
           snapshot={snapshot}
           isDarkTheme={isDark}
           onToggleOpen={() => setArtboardsOpen((v) => !v)}
+          onFocusBoard={() => setFocusSignal((s) => s + 1)}
           onToast={showToast}
         />
 
-        <StudioCanvas
+        <SpatialWhiteboard
+          host={host}
           snapshot={snapshot}
           isDarkTheme={isDark}
           showGridOverlay={showGridOverlay}
           previewMode={previewMode}
+          focusSignal={focusSignal}
+          fitAllSignal={fitAllSignal}
           onSelectCards={(ids) => host.selectCards(ids)}
           onUpdateCardText={(cardId, text) => host.updateCardText(cardId, text)}
           onSetCardImage={(cardId, dataUrl) => host.setCardImageDataUrl(cardId, dataUrl, true)}
@@ -410,12 +433,8 @@ export function App() {
             host.addCard();
           }}
           onOpenTemplates={(tab) => openTemplates(tab)}
-          onRenameArtboard={(title) => host.renameSlide(snapshot.activeSlideIndex, title)}
-          onDuplicateArtboard={() => {
-            host.duplicateSlide(snapshot.activeSlideIndex);
-            showToast('Duplicated artboard.');
-          }}
           onExportArtboard={() => setExportOpen(true)}
+          onToast={showToast}
         >
           <FloatingDock
             host={host}
@@ -431,10 +450,11 @@ export function App() {
             onAddSlide={() => {
               host.addBlankArtboard();
               setArtboardsOpen(true);
+              setFocusSignal((s) => s + 1);
               showToast(`Added Artboard ${snapshot.slides.length + 1}.`);
             }}
           />
-        </StudioCanvas>
+        </SpatialWhiteboard>
 
         <StudioInspector
           host={host}

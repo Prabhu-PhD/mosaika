@@ -8,6 +8,7 @@ export interface ArtboardsPanelProps {
   snapshot: StudioSnapshot;
   isDarkTheme: boolean;
   onToggleOpen: () => void;
+  onFocusBoard?: () => void;
   onToast: (message: string) => void;
 }
 
@@ -107,6 +108,7 @@ export function ArtboardsPanel({
   snapshot,
   isDarkTheme,
   onToggleOpen,
+  onFocusBoard,
   onToast,
 }: ArtboardsPanelProps) {
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
@@ -178,13 +180,17 @@ export function ArtboardsPanel({
             <div
               key={slide.id}
               data-testid={`artboard-item-${idx}`}
-              onClick={() => host.selectSlide(idx)}
+              onClick={() => {
+                host.selectSlide(idx);
+                onFocusBoard?.();
+              }}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
                 if (!isRenaming && (e.key === 'Enter' || e.key === ' ')) {
                   e.preventDefault();
                   host.selectSlide(idx);
+                  onFocusBoard?.();
                 }
               }}
               className="group rounded-xl p-2 cursor-pointer transition-all"
@@ -294,6 +300,7 @@ export function ArtboardsPanel({
                 onClick={() => {
                   host.addBlankArtboard(p.id);
                   setPresetMenuOpen(false);
+                  onFocusBoard?.();
                   onToast(`Created blank ${p.label} artboard.`);
                 }}
                 className="w-full px-2 py-1.5 rounded-lg text-left text-[11.5px] flex items-center justify-between cursor-pointer hover:opacity-80"
