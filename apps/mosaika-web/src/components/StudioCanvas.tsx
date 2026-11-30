@@ -5,7 +5,7 @@ import {
   resolveSplitHandles,
   type ResolvedSplitHandle,
 } from '@bento/core';
-import { GripVertical, Lock } from 'lucide-react';
+import { Copy, Download, FileText, GripVertical, Lock, Plus, Sparkles } from 'lucide-react';
 import { computeGradientStops } from '../cardBlocks.js';
 import type { StudioCard, StudioSnapshot } from '../studioHost.js';
 import {
@@ -32,6 +32,11 @@ export interface StudioCanvasProps {
     snapHarmonic: boolean,
     commit: boolean
   ) => void;
+  onAddCard: () => void;
+  onOpenTemplates: (tab: 'showcases' | 'notes') => void;
+  onRenameArtboard: (title: string) => void;
+  onDuplicateArtboard: () => void;
+  onExportArtboard: () => void;
   children?: React.ReactNode;
 }
 
@@ -126,12 +131,19 @@ export function StudioCanvas({
   onSwapCardContents,
   onDeleteCard,
   onResizeSplit,
+  onAddCard,
+  onOpenTemplates,
+  onRenameArtboard,
+  onDuplicateArtboard,
+  onExportArtboard,
   children,
 }: StudioCanvasProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 1020, h: 700 });
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [renamingBoard, setRenamingBoard] = useState(false);
+  const [boardNameDraft, setBoardNameDraft] = useState('');
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   const [hoverPointer, setHoverPointer] = useState<{
     cardId: string;
@@ -453,28 +465,103 @@ export function StudioCanvas({
         onSelectCards([]);
       }}
     >
-      {/* Subtle Dimension Whisper above Artboard */}
+      {/* Figma-Style Floating Artboard Title Header */}
       <div
-        className="flex items-center justify-between mb-2.5 px-1 text-[11px] font-mono tracking-tight"
+        data-testid="artboard-title-header"
+        className="flex items-center justify-between mb-2.5 px-1 text-[11.5px] tracking-tight"
         style={{
           width: fittedArtboard.width,
-          color: isDarkTheme ? '#71717A' : '#64748B',
+          color: isDarkTheme ? '#9CA3AF' : '#64748B',
         }}
+        onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2">
-          <span className="font-medium" style={{ color: isDarkTheme ? '#D4D4D8' : '#334155' }}>
+        <div className="flex items-center gap-2 min-w-0">
+          {renamingBoard ? (
+            <input
+              autoFocus
+              type="text"
+              data-testid="artboard-title-input"
+              value={boardNameDraft}
+              onChange={(e) => setBoardNameDraft(e.target.value)}
+              onBlur={() => {
+                if (boardNameDraft.trim()) onRenameArtboard(boardNameDraft);
+                setRenamingBoard(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (boardNameDraft.trim()) onRenameArtboard(boardNameDraft);
+                  setRenamingBoard(false);
+                }
+                if (e.key === 'Escape') setRenamingBoard(false);
+              }}
+              className="h-6 px-2 rounded-md text-[12px] font-semibold outline-none"
+              style={{
+                backgroundColor: isDarkTheme ? '#181A20' : '#FFFFFF',
+                color: isDarkTheme ? '#F4F4F5' : '#18181B',
+                border: `1px solid ${isDarkTheme ? 'rgba(255,255,255,0.2)' : 'rgba(15,23,42,0.2)'}`,
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              data-testid="artboard-title-label"
+              title="Double-click to rename artboard"
+              onDoubleClick={() => {
+                const currentTitle =
+                  snapshot.slides[snapshot.activeSlideIndex]?.title ?? 'Artboard 1';
+                setBoardNameDraft(currentTitle);
+                setRenamingBoard(true);
+              }}
+              className="text-[12.5px] font-semibold truncate cursor-text hover:opacity-80"
+              style={{ color: isDarkTheme ? '#F4F4F5' : '#18181B' }}
+            >
+              {snapshot.slides[snapshot.activeSlideIndex]?.title ?? 'Artboard 1'}
+            </button>
+          )}
+          <span className="font-mono text-[11px] opacity-75 shrink-0">
             {snapshot.canvasWidth} × {snapshot.canvasHeight}
           </span>
-          <span>·</span>
-          <span>
-            {snapshot.cards.length} {snapshot.cards.length === 1 ? 'card' : 'cards'}
+          <span className="opacity-45">·</span>
+          <span className="font-mono text-[11px] opacity-75 shrink-0">
+            {snapshot.cards.length === 0
+              ? 'Blank'
+              : `${snapshot.cards.length} ${snapshot.cards.length === 1 ? 'card' : 'cards'}`}
           </span>
-          <span>·</span>
-          <span>{Math.round(fittedArtboard.scale * 100)}%</span>
         </div>
-        <span className="hidden md:inline opacity-80">
-          Click a card to edit · Drag edges to resize · Ctrl+V to paste image
-        </span>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {snapshot.cards.length > 0 && snapshot.cards.length < 12 && (
+            <button
+              type="button"
+              data-testid="header-btn-add-card"
+              onClick={onAddCard}
+              className="h-6 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors hover:opacity-85"
+              style={{
+                backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.06)',
+                color: isDarkTheme ? '#F4F4F5' : '#18181B',
+              }}
+            >
+              <Plus className="w-3 h-3" />
+              <span>Add card</span>
+            </button>
+          )}
+          <button
+            type="button"
+            title="Duplicate this artboard"
+            onClick={onDuplicateArtboard}
+            className="w-6 h-6 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            <Copy className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            title="Export this artboard"
+            onClick={onExportArtboard}
+            className="w-6 h-6 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            <Download className="w-3 h-3" />
+          </button>
+        </div>
       </div>
 
       {/* Centered Artboard Frame */}
@@ -1309,21 +1396,82 @@ export function StudioCanvas({
             })}
         </svg>
 
-        {/* Empty Artboard Callout */}
+        {/* Welcoming Blank Artboard Start State (Spatial Canvas Phase A) */}
         {snapshot.cards.length === 0 && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 pointer-events-none">
+          <div
+            data-testid="blank-artboard-state"
+            className="absolute inset-0 flex flex-col items-center justify-center text-center p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div
-              className="px-5 py-4 rounded-xl text-xs max-w-xs shadow-sm"
+              className="px-7 py-6 rounded-2xl max-w-sm shadow-lg flex flex-col items-center gap-4"
               style={{
-                backgroundColor: isDarkTheme ? 'rgba(20, 22, 27, 0.92)' : 'rgba(255, 255, 255, 0.94)',
-                border: `1px solid ${isDarkTheme ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)'}`,
-                color: isDarkTheme ? '#E4E4E7' : '#27272A',
+                backgroundColor: isDarkTheme
+                  ? 'rgba(20, 22, 27, 0.88)'
+                  : 'rgba(255, 255, 255, 0.90)',
+                backdropFilter: 'blur(20px)',
+                border: `1px solid ${isDarkTheme ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.09)'}`,
+                color: isDarkTheme ? '#F4F4F5' : '#18181B',
               }}
             >
-              <p className="font-semibold text-[13px]">Canvas is clear</p>
-              <p className="mt-1 opacity-70">
-                Open the Library or click Create Starter Bento in the Canvas panel on the right.
-              </p>
+              <div>
+                <h2 className="font-semibold text-[16px] tracking-tight">
+                  Start your Bento Artboard
+                </h2>
+                <p
+                  className="text-[12px] mt-1 leading-relaxed"
+                  style={{ color: isDarkTheme ? '#9CA3AF' : '#64748B' }}
+                >
+                  Build card by card with automatic Swiss alignment, or jump in with a template.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                data-testid="blank-btn-add-card"
+                onClick={onAddCard}
+                className="w-full h-10 px-5 rounded-xl text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-90 shadow-sm"
+                style={{
+                  backgroundColor: isDarkTheme ? '#F4F4F5' : '#18181B',
+                  color: isDarkTheme ? '#111216' : '#FFFFFF',
+                }}
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add a card</span>
+              </button>
+
+              <div className="w-full grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="blank-btn-templates"
+                  onClick={() => onOpenTemplates('showcases')}
+                  className="h-9 px-3 rounded-xl text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors hover:opacity-85"
+                  style={{
+                    backgroundColor: isDarkTheme
+                      ? 'rgba(255,255,255,0.08)'
+                      : 'rgba(15,23,42,0.05)',
+                    color: isDarkTheme ? '#F4F4F5' : '#18181B',
+                  }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" style={{ color: snapshot.brandAccentHex }} />
+                  <span>Templates</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="blank-btn-notes"
+                  onClick={() => onOpenTemplates('notes')}
+                  className="h-9 px-3 rounded-xl text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors hover:opacity-85"
+                  style={{
+                    backgroundColor: isDarkTheme
+                      ? 'rgba(255,255,255,0.08)'
+                      : 'rgba(15,23,42,0.05)',
+                    color: isDarkTheme ? '#F4F4F5' : '#18181B',
+                  }}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Paste Notes</span>
+                </button>
+              </div>
             </div>
           </div>
         )}

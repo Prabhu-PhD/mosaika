@@ -7,6 +7,7 @@ import {
   Grid3X3,
   Layers,
   Monitor,
+  Plus,
   Shuffle,
   Smartphone,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ export interface FloatingDockProps {
   previewMode: 'desktop' | 'mobile';
   onToggleGrid: () => void;
   onSetPreviewMode: (mode: 'desktop' | 'mobile') => void;
+  onAddCard: () => void;
   onAddSlide: () => void;
 }
 
@@ -31,10 +33,11 @@ export function FloatingDock({
   previewMode,
   onToggleGrid,
   onSetPreviewMode,
+  onAddCard,
   onAddSlide,
 }: FloatingDockProps) {
   const doc = snapshot.activeDoc;
-  if (!doc) return null;
+  if (!doc || snapshot.cards.length === 0) return null;
 
   const seedCode = formatSeedCode(doc.params.count, doc.params.seed);
 
@@ -52,14 +55,27 @@ export function FloatingDock({
     >
       <button
         type="button"
-        data-testid="dock-btn-shuffle"
-        onClick={() => host.randomizeSeed()}
-        title={`Shuffle layout variation (Space) · Seed ${seedCode}`}
-        className="h-8 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90"
+        data-testid="dock-btn-add-card"
+        disabled={snapshot.cards.length >= 12}
+        onClick={onAddCard}
+        title="Add another card to this artboard"
+        className="h-8 px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-35"
         style={{
           backgroundColor: isDarkTheme ? '#F4F4F5' : '#18181B',
           color: isDarkTheme ? '#111216' : '#FFFFFF',
         }}
+      >
+        <Plus className="w-3.5 h-3.5" />
+        <span>Card</span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="dock-btn-shuffle"
+        disabled={snapshot.cards.length < 2}
+        onClick={() => host.randomizeSeed()}
+        title={`Shuffle layout variation (Space) · Seed ${seedCode}`}
+        className="h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-35"
       >
         <Shuffle className="w-3.5 h-3.5" />
         <span>Shuffle</span>
@@ -186,18 +202,16 @@ export function FloatingDock({
         </button>
       </div>
 
-      {/* Wave 4 (#12): Opt-in Multi-Slide Carousel trigger */}
+      {/* Quick Add New Artboard */}
       <button
         type="button"
         data-testid="dock-add-slide"
         onClick={onAddSlide}
-        title="Add slide to build a multi-slide carousel deck"
-        className="h-8 px-2.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+        title="Add another artboard to your workspace"
+        className="h-8 px-2.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10"
       >
-        <Layers className="w-3.5 h-3.5" />
-        <span className="hidden sm:inline">
-          {snapshot.slides.length > 1 ? `${snapshot.slides.length} Slides` : '+ Slide'}
-        </span>
+        <Layers className="w-3.5 h-3.5 shrink-0" />
+        <span className="hidden sm:inline">+ Board</span>
       </button>
     </div>
   );

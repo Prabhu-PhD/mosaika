@@ -528,4 +528,47 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
       });
     }
   });
+
+  it('supports Spatial Canvas Phase A: startBlank, progressive addCard (0->1->2->3), multi-size blank artboards, and inline rename', () => {
+    const host = new WebStudioHost({ startBlank: true });
+    expect(host.getSnapshot().cards).toHaveLength(0);
+    expect(host.getSnapshot().slides).toHaveLength(1);
+    expect(host.getSnapshot().slides[0]!.cardCount).toBe(0);
+
+    // 0 -> 1 card
+    const c1 = host.addCard();
+    expect(c1).not.toBeNull();
+    expect(host.getSnapshot().cards).toHaveLength(1);
+    host.updateCardText(c1!.id, 'My Custom Hero\nBuilt from scratch');
+
+    // 1 -> 2 cards preserves Card 1 content verbatim on Hero slot
+    const c2 = host.addCard();
+    expect(c2).not.toBeNull();
+    expect(host.getSnapshot().cards).toHaveLength(2);
+    const heroAfter2 = host.getSnapshot().cards.find((c) => c.role === 'hero');
+    expect(heroAfter2?.text).toBe('My Custom Hero\nBuilt from scratch');
+
+    // 2 -> 3 cards
+    host.addCard();
+    expect(host.getSnapshot().cards).toHaveLength(3);
+
+    // Rename Artboard 1 and create a blank Square 1080x1080 Artboard 2
+    host.renameSlide(0, 'Hero Concept');
+    expect(host.getSnapshot().slides[0]!.title).toBe('Hero Concept');
+
+    host.addBlankArtboard('ig-square');
+    const snap = host.getSnapshot();
+    expect(snap.slides).toHaveLength(2);
+    expect(snap.activeSlideIndex).toBe(1);
+    expect(snap.cards).toHaveLength(0);
+    expect(snap.canvasWidth).toBe(1080);
+    expect(snap.canvasHeight).toBe(1080);
+
+    // Switching back to Artboard 1 restores its 1440x900 dimensions and 3 cards
+    host.selectSlide(0);
+    const back = host.getSnapshot();
+    expect(back.canvasWidth).toBe(1440);
+    expect(back.canvasHeight).toBe(900);
+    expect(back.cards).toHaveLength(3);
+  });
 });

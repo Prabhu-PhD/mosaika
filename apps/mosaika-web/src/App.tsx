@@ -5,16 +5,18 @@ import {
   Download,
   Link2,
   Moon,
+  PanelLeft,
   Redo2,
   Sparkles,
   Sun,
   Undo2,
   X,
 } from 'lucide-react';
+import { ArtboardsPanel } from './components/ArtboardsPanel.js';
 import { ExportModal } from './components/ExportModal.js';
 import { FloatingDock } from './components/FloatingDock.js';
 import { RemixModal, type TemplatesModalTab } from './components/RemixModal.js';
-import { SlideFilmstrip } from './components/SlideFilmstrip.js';
+import { SplashScreen } from './components/SplashScreen.js';
 import { StudioCanvas } from './components/StudioCanvas.js';
 import { StudioInspector } from './components/StudioInspector.js';
 import { decodeSharePayload, encodeSharePayload } from './exporters.js';
@@ -27,7 +29,7 @@ export function App() {
   const host = useMemo(() => {
     const hash = typeof window !== 'undefined' ? window.location.hash : '';
     const initialSharePayload = hash.startsWith('#mosaika=') ? decodeSharePayload(hash) : null;
-    return new WebStudioHost({ initialSharePayload });
+    return new WebStudioHost({ initialSharePayload, startBlank: true });
   }, []);
 
   const snapshot = useSyncExternalStore(
@@ -38,6 +40,9 @@ export function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [showGridOverlay, setShowGridOverlay] = useState(false);
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
+  const [artboardsOpen, setArtboardsOpen] = useState<boolean>(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 1024
+  );
   const [exportOpen, setExportOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templatesTab, setTemplatesTab] = useState<TemplatesModalTab>('showcases');
@@ -186,6 +191,8 @@ export function App() {
         color: fg,
       }}
     >
+      <SplashScreen isDarkTheme={isDark} />
+
       {/* Calm 52px Top Studio Bar — 3 quiet clusters */}
       <header
         className="h-[52px] shrink-0 px-4 flex items-center justify-between gap-3"
@@ -194,8 +201,8 @@ export function App() {
           borderBottom: `1px solid ${border}`,
         }}
       >
-        {/* Left: Brand + Library Trigger */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Left: Brand + Artboards Panel Toggle + Templates */}
+        <div className="flex items-center gap-2.5 shrink-0">
           <div className="flex items-center gap-2">
             <span
               className="w-7 h-7 rounded-lg flex items-center justify-center"
@@ -208,6 +215,22 @@ export function App() {
             </span>
             <span className="text-[14px] font-semibold tracking-tight">Mosaika</span>
           </div>
+
+          <button
+            type="button"
+            data-testid="topbar-btn-artboards"
+            onClick={() => setArtboardsOpen((v) => !v)}
+            title={artboardsOpen ? 'Hide Artboards panel' : 'Show Artboards panel'}
+            className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            style={{
+              backgroundColor: artboardsOpen ? (isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)') : well,
+              color: fg,
+            }}
+          >
+            <PanelLeft className="w-3.5 h-3.5" style={{ color: muted }} />
+            <span className="hidden sm:inline">Boards</span>
+            <span className="font-mono text-[10.5px] opacity-65">{snapshot.slides.length}</span>
+          </button>
 
           <button
             type="button"
@@ -356,8 +379,17 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Split Workbench: Spacious Artboard + Serene Contextual Inspector */}
+      {/* Main Workbench: Collapsible Left Artboards Panel + Spacious Stage + Contextual Inspector */}
       <main className="relative flex-1 min-h-0 flex overflow-hidden">
+        <ArtboardsPanel
+          open={artboardsOpen}
+          host={host}
+          snapshot={snapshot}
+          isDarkTheme={isDark}
+          onToggleOpen={() => setArtboardsOpen((v) => !v)}
+          onToast={showToast}
+        />
+
         <StudioCanvas
           snapshot={snapshot}
           isDarkTheme={isDark}
@@ -374,13 +406,17 @@ export function App() {
           onResizeSplit={(nodeId, ratio, snap, commit) =>
             host.resizeActiveSplit(nodeId, ratio, snap, commit)
           }
+          onAddCard={() => {
+            host.addCard();
+          }}
+          onOpenTemplates={(tab) => openTemplates(tab)}
+          onRenameArtboard={(title) => host.renameSlide(snapshot.activeSlideIndex, title)}
+          onDuplicateArtboard={() => {
+            host.duplicateSlide(snapshot.activeSlideIndex);
+            showToast('Duplicated artboard.');
+          }}
+          onExportArtboard={() => setExportOpen(true)}
         >
-          <SlideFilmstrip
-            host={host}
-            snapshot={snapshot}
-            isDarkTheme={isDark}
-            onToast={showToast}
-          />
           <FloatingDock
             host={host}
             snapshot={snapshot}
@@ -389,9 +425,13 @@ export function App() {
             previewMode={previewMode}
             onToggleGrid={() => setShowGridOverlay((v) => !v)}
             onSetPreviewMode={(mode) => setPreviewMode(mode)}
+            onAddCard={() => {
+              host.addCard();
+            }}
             onAddSlide={() => {
-              host.addSlide(false);
-              showToast(`Added slide ${snapshot.slides.length + 1} to carousel.`);
+              host.addBlankArtboard();
+              setArtboardsOpen(true);
+              showToast(`Added Artboard ${snapshot.slides.length + 1}.`);
             }}
           />
         </StudioCanvas>
@@ -404,8 +444,8 @@ export function App() {
           onToast={showToast}
         />
 
-        {/* Gentle First-Time Onboarding Pill (dismissible, centered over artboard) */}
-        {!welcomeDismissed && !toast && (
+        {/* Gentle First-Time Onboarding Pill (only shown when artboard already has cards!) */}
+        {!welcomeDismissed && !toast && snapshot.cards.length > 0 && (
           <div
             data-testid="welcome-guide-pill"
             className="fixed top-[62px] left-1/2 md:left-[calc(50%-148px)] -translate-x-1/2 z-30 flex items-center gap-2 pl-3.5 pr-2 py-1.5 rounded-full text-[11.5px] shadow-md max-w-[92vw]"

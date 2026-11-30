@@ -95,16 +95,38 @@ export interface StudioCard {
   style: CellStyleSpec;
 }
 
+export interface StudioSlidePreviewCell {
+  left: number; // 0..1 normalized
+  top: number; // 0..1 normalized
+  width: number; // 0..1 normalized
+  height: number; // 0..1 normalized
+  isHero: boolean;
+}
+
 export interface StudioSlideSummary {
   id: string;
   title: string;
+  presetId: string;
+  canvasWidth: number;
+  canvasHeight: number;
   accentHex: string;
+  bgHex: string;
   cardCount: number;
+  boardX: number;
+  boardY: number;
+  previewCells: StudioSlidePreviewCell[];
 }
 
 interface StudioSlideRecord {
   id: string;
   title: string;
+  customTitle?: boolean;
+  presetId: string;
+  canvasWidth: number;
+  canvasHeight: number;
+  canvasPadding: number;
+  boardX: number;
+  boardY: number;
   canvasBgHex: string;
   brandAccentHex: string;
   backdrop: ArtboardBackdropId;
@@ -252,7 +274,11 @@ export class WebStudioHost implements IBentoHost {
   private readonly stateListeners = new Set<() => void>();
   private readonly selectionListeners = new Set<() => void>();
 
-  constructor(options?: { initialSharePayload?: ShareableStudioPayload | null; skipDefaultSeed?: boolean }) {
+  constructor(options?: {
+    initialSharePayload?: ShareableStudioPayload | null;
+    skipDefaultSeed?: boolean;
+    startBlank?: boolean;
+  }) {
     const initialPreset = CANVAS_PRESETS[0]!;
     this.presetId = initialPreset.id;
     this.canvasWidth = initialPreset.width;
@@ -262,22 +288,42 @@ export class WebStudioHost implements IBentoHost {
 
     if (options?.initialSharePayload) {
       this.hydrateFromSharePayload(options.initialSharePayload);
-    } else if (!this.tryRestoreFromLocalStorage() && !options?.skipDefaultSeed) {
+    } else if (!this.tryRestoreFromLocalStorage() && !options?.skipDefaultSeed && !options?.startBlank) {
       this.seedStarterLayout();
     }
     this.ensurePrimarySlide();
     this.rebuildSnapshot();
   }
 
-  private captureCurrentSlideRecord(existingId?: string, existingTitle?: string): StudioSlideRecord {
+  private captureCurrentSlideRecord(
+    existing?: StudioSlideRecord,
+    overrideTitle?: string
+  ): StudioSlideRecord {
     const heroCard = this.cards.find((c) => c.role === 'hero') ?? this.cards[0];
     const firstLine = heroCard?.text.trim().split(/\r?\n/)[0]?.trim();
-    const fallbackTitle = `Slide ${this.activeSlideIndex + 1}`;
-    const title = existingTitle || (firstLine ? firstLine.slice(0, 26) : fallbackTitle);
+    const fallbackTitle =
+      this.cards.length === 0
+        ? `Artboard ${this.activeSlideIndex + 1}`
+        : `Board ${this.activeSlideIndex + 1}`;
+    const customTitle = Boolean(overrideTitle || existing?.customTitle);
+    const title =
+      overrideTitle ||
+      (existing?.customTitle ? existing.title : undefined) ||
+      (firstLine ? firstLine.slice(0, 26) : fallbackTitle);
+    const boardX = existing?.boardX ?? this.activeSlideIndex * (this.canvasWidth + 160);
+    const boardY = existing?.boardY ?? 0;
+
     return JSON.parse(
       JSON.stringify({
-        id: existingId ?? `slide_${this.slideSeq++}`,
+        id: existing?.id ?? `slide_${this.slideSeq++}`,
         title,
+        customTitle,
+        presetId: this.presetId,
+        canvasWidth: this.canvasWidth,
+        canvasHeight: this.canvasHeight,
+        canvasPadding: this.canvasPadding,
+        boardX,
+        boardY,
         canvasBgHex: this.canvasBgHex,
         brandAccentHex: this.brandAccentHex,
         backdrop: this.backdrop,
@@ -305,7 +351,7 @@ export class WebStudioHost implements IBentoHost {
       return;
     }
     const existing = this.slides[this.activeSlideIndex];
-    const updated = this.captureCurrentSlideRecord(existing?.id);
+    const updated = this.captureCurrentSlideRecord(existing);
     this.slides[this.activeSlideIndex] = updated;
   }
 
@@ -596,14 +642,13 @@ export class WebStudioHost implements IBentoHost {
     try {
       if (typeof globalThis.localStorage === 'undefined') return;
       const payload = this.toSharePayload();
-      if (!payload) {
+      if (payload) {
+        globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } else if (this.slides.length <= 1) {
         globalThis.localStorage.removeItem(STORAGE_KEY);
-        globalThis.localStorage.removeItem(DECK_STORAGE_KEY);
-        return;
       }
-      globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
 
-      // Persist full Multi-Slide Carousel deck when >1 slides exist (strip large inline photos if quota-bound)
+      // Persist full Multi-Board workspace whenever >1 artboards exist
       if (this.slides.length > 1) {
         this.syncActiveSlideRecord();
         const deckPayload = {
@@ -733,12 +778,29 @@ export class WebStudioHost implements IBentoHost {
       activeAnimation: this.activeAnimation,
       animationRunId: this.animationRunId,
       savedBlueprints: [...this.savedBlueprints],
-      slides: this.slides.map((s) => ({
-        id: s.id,
-        title: s.title,
-        accentHex: s.brandAccentHex,
-        cardCount: s.cards.length,
-      })),
+      slides: this.slides.map((s) => {
+        const w = Math.max(1, s.canvasWidth || this.canvasWidth);
+        const h = Math.max(1, s.canvasHeight || this.canvasHeight);
+        return {
+          id: s.id,
+          title: s.title,
+          presetId: s.presetId || this.presetId,
+          canvasWidth: w,
+          canvasHeight: h,
+          accentHex: s.brandAccentHex,
+          bgHex: s.canvasBgHex,
+          cardCount: s.cards.length,
+          boardX: s.boardX ?? 0,
+          boardY: s.boardY ?? 0,
+          previewCells: s.cards.map((c) => ({
+            left: Math.max(0, Math.min(1, c.rect.left / w)),
+            top: Math.max(0, Math.min(1, c.rect.top / h)),
+            width: Math.max(0.02, Math.min(1, c.rect.width / w)),
+            height: Math.max(0.02, Math.min(1, c.rect.height / h)),
+            isHero: c.role === 'hero',
+          })),
+        };
+      }),
       activeSlideIndex: this.activeSlideIndex,
       canUndo: this.undoStack.length > 0,
       canRedo: this.redoStack.length > 0,
@@ -1491,6 +1553,16 @@ export class WebStudioHost implements IBentoHost {
 
   private loadSlideRecordIntoActiveCanvas(slide: StudioSlideRecord): void {
     const cloned = JSON.parse(JSON.stringify(slide)) as StudioSlideRecord;
+    if (typeof cloned.canvasWidth === 'number' && cloned.canvasWidth >= 320) {
+      this.canvasWidth = cloned.canvasWidth;
+    }
+    if (typeof cloned.canvasHeight === 'number' && cloned.canvasHeight >= 240) {
+      this.canvasHeight = cloned.canvasHeight;
+    }
+    if (typeof cloned.canvasPadding === 'number') {
+      this.canvasPadding = cloned.canvasPadding;
+    }
+    this.presetId = cloned.presetId || this.detectPresetId(this.canvasWidth, this.canvasHeight);
     this.canvasBgHex = cloned.canvasBgHex;
     this.brandAccentHex = cloned.brandAccentHex;
     this.backdrop = cloned.backdrop;
@@ -1504,6 +1576,190 @@ export class WebStudioHost implements IBentoHost {
     this.selectedCardIds = [];
   }
 
+  /**
+   * Spatial Canvas Phase A: Progressive "+ Add a card" builder (0 -> 1 -> 2 -> 3 ... -> 12).
+   * Starts cleanly from a blank artboard and smoothly auto-reflows into a Swiss Bento grid.
+   */
+  public addCard(): StudioCard | null {
+    if (this.cards.length >= 12) return null;
+    this.pushUndo();
+
+    const rect = computeArtboardContentRect(
+      this.canvasWidth,
+      this.canvasHeight,
+      this.canvasPadding
+    );
+
+    // 0 -> 1: Single full-bleed Hero card
+    if (this.cards.length === 0 || !this.activeDoc) {
+      const nextSeed = nextDeterministicSeed(48219 + this.slides.length * 131);
+      const singleDoc: BentoDocumentState = {
+        schemaVersion: '1.0',
+        bentoId: `bnt_${nextSeed.toString(36)}`,
+        revision: 1,
+        anchorRect: rect,
+        params: {
+          intent: 'executive-brief',
+          gridSystem: 'swiss-12x6',
+          count: 1,
+          gutterPt: 16,
+          radiusPt: 20,
+          heroBias: 0.5,
+          seed: nextSeed,
+          stylePreset: 'soft-modern',
+          hierarchyMode: 'hero-accent',
+          morphEnabled: false,
+        },
+        tree: {
+          kind: 'leaf',
+          nodeId: 'n_root',
+          slotId: 'slot_01',
+          role: 'hero',
+          locked: false,
+        },
+        nextSlotSeq: 2,
+      };
+      this.cards = [];
+      this.seedTrail = [nextSeed];
+      this.seedIndex = 0;
+      this.applyDocumentDirectly(
+        singleDoc,
+        { slot_01: 'Untitled Card\nEdit this text or pick a Card Type on the right.' },
+        { slot_01: 'text' },
+        { slot_01: 'mesh' },
+        { slot_01: 'FEATURED' },
+        { slot_01: 'sparkles' },
+        { slot_01: 'bl' }
+      );
+      const created = this.cards[0] ?? null;
+      this.selectedCardIds = created ? [created.id] : [];
+      this.emitChange(true);
+      return created;
+    }
+
+    // 1 -> 2: Promote single Hero card into a 2-card Swiss Bento preserving Card 1 verbatim
+    if (this.cards.length === 1) {
+      const first = this.cards[0]!;
+      const nextSeed = nextDeterministicSeed(this.activeDoc.params.seed + 17);
+      const created = createIntentBentoDocument(rect, this.activeDoc.params.intent, {
+        count: 2,
+        gutterPt: this.activeDoc.params.gutterPt,
+        radiusPt: this.activeDoc.params.radiusPt,
+        seed: nextSeed,
+        stylePreset: this.activeDoc.params.stylePreset,
+        hierarchyMode: this.activeDoc.params.hierarchyMode,
+      });
+      if (!created.ok) return null;
+
+      this.applyCardSeedsToDocument(created.value, [
+        {
+          text: first.text,
+          blockType: first.blockType,
+          widgetVariant: first.widgetVariant,
+          kicker: first.kicker,
+          icon: first.icon,
+          textAlign: first.textAlign,
+          surfaceTreatment: first.surfaceTreatment,
+          pattern: first.pattern,
+        },
+        {
+          text: 'New Card\nAdd text, KPI, chart, QR code, or device mockup.',
+          blockType: 'text',
+          surfaceTreatment: this.backdrop !== 'paper' ? 'glass' : 'solid',
+        },
+      ]);
+      // Preserve uploaded photo on Hero card if any
+      if (first.imageDataUrl) {
+        const heroCard = this.cards.find((c) => c.role === 'hero') ?? this.cards[0];
+        if (heroCard) {
+          heroCard.imageDataUrl = first.imageDataUrl;
+          heroCard.hasScrim = first.hasScrim;
+        }
+      }
+      const newest = this.cards.find((c) => c.role !== 'hero') ?? this.cards[1] ?? null;
+      this.selectedCardIds = newest ? [newest.id] : [];
+      this.persistToLocalStorage();
+      this.emitChange(true);
+      return newest;
+    }
+
+    // N -> N + 1 (2..11): Reflow via regenerateWithLocks preserving all existing cards
+    const prevIds = new Set(this.cards.map((c) => c.slotId));
+    const regen = regenerateWithLocks(this.activeDoc, {
+      count: Math.min(12, this.cards.length + 1),
+    });
+    if (!regen.ok) return null;
+    this.applyDocumentDirectly(regen.value);
+    const added = this.cards.find((c) => !prevIds.has(c.slotId)) ?? this.cards[this.cards.length - 1] ?? null;
+    if (added && !added.text.trim()) {
+      added.text = 'New Card\nEdit content or choose a Card Type on the right.';
+      added.surfaceTreatment = this.backdrop !== 'paper' && added.role !== 'hero' ? 'glass' : 'solid';
+    }
+    this.selectedCardIds = added ? [added.id] : [];
+    this.persistToLocalStorage();
+    this.emitChange(true);
+    return added;
+  }
+
+  /**
+   * Spatial Canvas Phase A: Adds a fresh blank Artboard (0 cards) with its own preset dimensions.
+   */
+  public addBlankArtboard(presetId?: string): void {
+    this.syncActiveSlideRecord();
+    this.pushUndo();
+
+    const preset =
+      (presetId ? CANVAS_PRESETS.find((p) => p.id === presetId) : undefined) ??
+      CANVAS_PRESETS.find((p) => p.id === this.presetId) ??
+      CANVAS_PRESETS[0]!;
+
+    const nextIdx = this.slides.length;
+    const maxRight = this.slides.reduce(
+      (acc, s) => Math.max(acc, (s.boardX ?? 0) + (s.canvasWidth || this.canvasWidth)),
+      0
+    );
+
+    const newRecord: StudioSlideRecord = {
+      id: `slide_${this.slideSeq++}`,
+      title: `Artboard ${nextIdx + 1}`,
+      customTitle: false,
+      presetId: preset.id,
+      canvasWidth: preset.width,
+      canvasHeight: preset.height,
+      canvasPadding: preset.defaultPadding,
+      boardX: maxRight + 160,
+      boardY: 0,
+      canvasBgHex: this.canvasBgHex,
+      brandAccentHex: this.brandAccentHex,
+      backdrop: this.backdrop,
+      backdropImageUrl: this.backdropImageUrl,
+      grainEnabled: this.grainEnabled,
+      cornerStyle: this.cornerStyle,
+      fontPairing: this.fontPairing,
+      hoverMode: this.hoverMode,
+      activeDoc: null,
+      cards: [],
+    };
+
+    this.slides.push(newRecord);
+    this.activeSlideIndex = nextIdx;
+    this.loadSlideRecordIntoActiveCanvas(newRecord);
+    this.persistToLocalStorage();
+    this.emitChange(true);
+  }
+
+  public renameSlide(index: number, nextTitle: string): void {
+    const trimmed = nextTitle.trim();
+    if (!trimmed || index < 0 || index >= this.slides.length) return;
+    this.syncActiveSlideRecord();
+    const target = this.slides[index];
+    if (!target) return;
+    target.title = trimmed.slice(0, 48);
+    target.customTitle = true;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
   public addSlide(duplicateCurrent = false): void {
     this.syncActiveSlideRecord();
     this.pushUndo();
@@ -1511,8 +1767,8 @@ export class WebStudioHost implements IBentoHost {
     const nextIdx = this.slides.length;
     if (duplicateCurrent) {
       const cloned = this.captureCurrentSlideRecord(
-        `slide_${this.slideSeq++}`,
-        `Slide ${nextIdx + 1}`
+        undefined,
+        `Board ${nextIdx + 1}`
       );
       this.slides.push(cloned);
       this.activeSlideIndex = nextIdx;
@@ -1560,7 +1816,7 @@ export class WebStudioHost implements IBentoHost {
           surfaceTreatment: this.backdrop !== 'paper' ? 'glass' : 'solid',
         },
       ]);
-      const newRecord = this.captureCurrentSlideRecord(`slide_${this.slideSeq++}`);
+      const newRecord = this.captureCurrentSlideRecord();
       this.slides.push(newRecord);
       this.activeSlideIndex = nextIdx;
       this.persistToLocalStorage();
@@ -1614,6 +1870,10 @@ export class WebStudioHost implements IBentoHost {
     const base = this.getSnapshot();
     return this.slides.map((slide, idx) => ({
       ...base,
+      presetId: slide.presetId || base.presetId,
+      canvasWidth: slide.canvasWidth || base.canvasWidth,
+      canvasHeight: slide.canvasHeight || base.canvasHeight,
+      canvasPadding: slide.canvasPadding ?? base.canvasPadding,
       canvasBgHex: slide.canvasBgHex,
       brandAccentHex: slide.brandAccentHex,
       backdrop: slide.backdrop,

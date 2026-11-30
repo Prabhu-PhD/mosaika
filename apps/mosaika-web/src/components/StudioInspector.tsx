@@ -349,11 +349,12 @@ export function StudioInspector({
               ) : (
                 <button
                   type="button"
-                  onClick={() => host.resetToStarter()}
+                  data-testid="inspector-btn-add-first-card"
+                  onClick={() => host.addCard()}
                   className="w-full py-2.5 rounded-lg text-[12.5px] font-semibold cursor-pointer"
                   style={{ backgroundColor: activeBg, color: activeFg }}
                 >
-                  Create Starter Layout
+                  + Add First Card
                 </button>
               )}
             </section>
