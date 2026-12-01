@@ -1,4 +1,5 @@
 import { getAutoContrastTextColor } from '@bento/core';
+import type { MorphChoreographyId } from './bentoMorph.js';
 
 export type ArtboardBackdropId = 'paper' | 'aurora' | 'dusk' | 'dots' | 'photo';
 export type CornerStyle = 'rounded' | 'squircle';
@@ -15,6 +16,11 @@ export interface MotionStudioSettings {
   staggerMs: number;
   order: MotionOrderId;
   ambient: AmbientMotionId;
+  choreography: MorphChoreographyId;
+  loopDurationSec: number;
+  lightSweep: boolean;
+  syncSlideshows: boolean;
+  animateMetrics: boolean;
 }
 
 export const DEFAULT_MOTION_SETTINGS: MotionStudioSettings = {
@@ -23,6 +29,11 @@ export const DEFAULT_MOTION_SETTINGS: MotionStudioSettings = {
   staggerMs: 85,
   order: 'reading',
   ambient: 'none',
+  choreography: 'off',
+  loopDurationSec: 6,
+  lightSweep: true,
+  syncSlideshows: true,
+  animateMetrics: true,
 };
 
 export const MOTION_STYLE_OPTIONS: ReadonlyArray<{ id: MotionStyleId; label: string }> = [

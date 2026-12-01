@@ -62,6 +62,7 @@ import {
   type SlideshowTransition,
 } from './cardBlocks.js';
 import { CANVAS_PRESETS, computeArtboardContentRect } from './presets.js';
+import type { MorphBeat } from './bentoMorph.js';
 import { parseNotesToBentoPlan, type NotesToBentoPlan } from './notesToBento.js';
 import type { ShowcaseCardSeed, StudioShowcase } from './showcases.js';
 import {
@@ -153,6 +154,7 @@ interface StudioSlideRecord {
   fontPairing: FontPairingId;
   hoverMode: HoverInteractionMode;
   motionSettings?: MotionStudioSettings;
+  customBeats?: MorphBeat[];
   activeDoc: BentoDocumentState | null;
   cards: StudioCard[];
 }
@@ -196,6 +198,8 @@ export interface StudioSnapshot {
   fontPairing: FontPairingId;
   hoverMode: HoverInteractionMode;
   motionSettings: MotionStudioSettings;
+  customBeats: MorphBeat[];
+  motionPlaying: boolean;
   presetId: string;
   cards: StudioCard[];
   selectedCardIds: string[];
@@ -311,6 +315,9 @@ export class WebStudioHost implements IBentoHost {
   private fontPairing: FontPairingId = 'swiss';
   private hoverMode: HoverInteractionMode = 'lift';
   private motionSettings: MotionStudioSettings = { ...DEFAULT_MOTION_SETTINGS };
+  private customBeats: MorphBeat[] = [];
+  private beatSeq = 1;
+  private motionPlaying = false;
   private presetId: string;
   private cards: StudioCard[] = [];
   private selectedCardIds: string[] = [];
@@ -397,6 +404,7 @@ export class WebStudioHost implements IBentoHost {
         fontPairing: this.fontPairing,
         hoverMode: this.hoverMode,
         motionSettings: { ...this.motionSettings },
+        customBeats: this.customBeats.map((b) => ({ ...b, rectsBySlot: { ...b.rectsBySlot } })),
         activeDoc: this.activeDoc,
         cards: this.cards,
       })
@@ -934,6 +942,8 @@ export class WebStudioHost implements IBentoHost {
       fontPairing: this.fontPairing,
       hoverMode: this.hoverMode,
       motionSettings: { ...this.motionSettings },
+      customBeats: this.customBeats.map((b) => ({ ...b, rectsBySlot: { ...b.rectsBySlot } })),
+      motionPlaying: this.motionPlaying,
       presetId: this.presetId,
       cards: [...this.cards],
       selectedCardIds: [...this.selectedCardIds],
@@ -1688,9 +1698,59 @@ export class WebStudioHost implements IBentoHost {
       ...this.motionSettings,
       ...patch,
     };
+    if (patch.choreography !== undefined) {
+      this.motionPlaying = patch.choreography !== 'off';
+    }
     if (triggerReplay && this.motionSettings.style !== 'none') {
       this.animationRunId += 1;
     }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public setMotionPlaying(playing: boolean): void {
+    if (playing && this.motionSettings.choreography === 'off' && this.customBeats.length < 2) {
+      this.motionSettings = { ...this.motionSettings, choreography: 'spotlight' };
+    }
+    this.motionPlaying = playing;
+    this.emitChange(false);
+  }
+
+  public toggleMotionPlaying(): void {
+    this.setMotionPlaying(!this.motionPlaying);
+  }
+
+  public captureMotionBeat(label?: string): MorphBeat | null {
+    if (this.cards.length < 2) return null;
+    const rectsBySlot: Record<string, RectPt> = {};
+    let heroSlotId: string | undefined;
+    for (const c of this.cards) {
+      rectsBySlot[c.slotId] = { ...c.rect };
+      if (c.role === 'hero' && !heroSlotId) heroSlotId = c.slotId;
+    }
+    const beat: MorphBeat = {
+      id: `beat_user_${this.beatSeq++}`,
+      label: label?.trim() || `Beat ${this.customBeats.length + 1}`,
+      rectsBySlot,
+      heroSlotId,
+    };
+    this.customBeats = [...this.customBeats.slice(-5), beat];
+    if (this.customBeats.length >= 2 && this.motionSettings.choreography === 'off') {
+      this.motionSettings = { ...this.motionSettings, choreography: 'morph' };
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+    return beat;
+  }
+
+  public deleteMotionBeat(beatId: string): void {
+    this.customBeats = this.customBeats.filter((b) => b.id !== beatId);
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public clearMotionBeats(): void {
+    this.customBeats = [];
     this.persistToLocalStorage();
     this.emitChange(false);
   }
@@ -1923,6 +1983,8 @@ export class WebStudioHost implements IBentoHost {
     this.motionSettings = cloned.motionSettings
       ? { ...DEFAULT_MOTION_SETTINGS, ...cloned.motionSettings }
       : { ...DEFAULT_MOTION_SETTINGS };
+    this.customBeats = Array.isArray(cloned.customBeats) ? cloned.customBeats : [];
+    this.motionPlaying = false;
     this.activeDoc = cloned.activeDoc;
     this.cards = cloned.cards;
     this.syncCardSeqFromSlides();
@@ -2781,6 +2843,10 @@ export class WebStudioHost implements IBentoHost {
       motionSettings: slide.motionSettings
         ? { ...DEFAULT_MOTION_SETTINGS, ...slide.motionSettings }
         : { ...DEFAULT_MOTION_SETTINGS },
+      customBeats: Array.isArray(slide.customBeats) ? slide.customBeats : [],
+      motionPlaying:
+        (slide.motionSettings?.choreography ?? 'off') !== 'off' ||
+        (slide.customBeats?.length ?? 0) >= 2,
       activeDoc: slide.activeDoc,
       cards: slide.cards.map((c) => ({ ...c, rect: { ...c.rect }, style: { ...c.style } })),
       selectedCardIds: [],

@@ -21,6 +21,7 @@ export interface CardWidgetContentProps {
   headlineSize: number;
   align: 'tl' | 'bl' | 'center' | 'split';
   fontSpec: FontPairingSpec;
+  morphPulse?: number;
 }
 
 export function CardWidgetContent({
@@ -29,6 +30,7 @@ export function CardWidgetContent({
   headlineSize,
   align,
   fontSpec,
+  morphPulse = 0,
 }: CardWidgetContentProps) {
   const trimmed = card.text.trim();
   const blockType = card.blockType ?? 'text';
@@ -675,9 +677,10 @@ export function CardWidgetContent({
                   <div
                     className="h-full rounded-full"
                     style={{
-                      width: `${pct}%`,
+                      width: `${Math.max(6, Math.min(100, Math.round(pct * (morphPulse > 0 ? 0.72 + 0.28 * morphPulse : 1))))}%`,
                       backgroundColor: isLead ? accentColor : 'currentColor',
                       opacity: isLead ? 0.96 : 0.34,
+                      transition: 'width 420ms cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                   />
                 </div>

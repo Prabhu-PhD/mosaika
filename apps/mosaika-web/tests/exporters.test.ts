@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildChoreographyBeats, evaluateMorphFrame } from '../src/bentoMorph.js';
 import {
   buildCellRenderSpecs,
   buildEntranceAnimationSpec,
@@ -771,5 +772,71 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     expect(allSnaps[1]!.brandAccentHex).toBe('#E11D48');
     expect(allSnaps[1]!.fontPairing).toBe('editorial');
     expect(host.getSnapshot().connectors[0]!.transition).toBe('zoom');
+  });
+
+  it('supports Pass 2 Bento Morph choreography: Spotlight, Morph, Breathe Beats, smooth 60fps interpolation, and custom captured Beats', () => {
+    const host = new WebStudioHost({ skipDefaultSeed: false });
+    const doc = host.getSnapshot().activeDoc!;
+    expect(doc).not.toBeNull();
+
+    // 1. Spotlight Cycle generates multiple Beats where different cards expand into Hero proportion
+    const spotBeats = buildChoreographyBeats(doc, 'spotlight');
+    expect(spotBeats.length).toBeGreaterThanOrEqual(2);
+    expect(spotBeats[0]!.heroSlotId).not.toBe(spotBeats[1]!.heroSlotId);
+
+    // 2. Bento Morph generates distinct bounded Swiss compositions with identical slot IDs
+    const morphBeats = buildChoreographyBeats(doc, 'morph');
+    expect(morphBeats.length).toBeGreaterThanOrEqual(2);
+    const slotIds = Object.keys(morphBeats[0]!.rectsBySlot);
+    expect(Object.keys(morphBeats[1]!.rectsBySlot).sort()).toEqual(slotIds.sort());
+
+    // 3. Breathe keeps topology and gently oscillates split proportions
+    const breatheBeats = buildChoreographyBeats(doc, 'breathe');
+    expect(breatheBeats.length).toBeGreaterThanOrEqual(2);
+
+    // 4. 60fps frame interpolation smoothly transitions between Beat 0 and Beat 1 with ZERO overlap at every frame!
+    const holdFrame = evaluateMorphFrame(morphBeats, 0.2, 6, doc);
+    expect(holdFrame.beatIndex).toBe(0);
+    expect(holdFrame.morphFactor).toBe(0);
+
+    const midMorphFrame = evaluateMorphFrame(morphBeats, (6 / morphBeats.length) * 0.76, 6, doc);
+    expect(midMorphFrame.morphFactor).toBeGreaterThan(0.1);
+    expect(midMorphFrame.morphFactor).toBeLessThan(0.95);
+    for (const sid of slotIds) {
+      const r = midMorphFrame.rectsBySlot[sid]!;
+      expect(r.width).toBeGreaterThan(20);
+      expect(r.height).toBeGreaterThan(20);
+    }
+
+    // Verify mathematical zero-overlap invariant across 12 frames of BOTH Spotlight & Bento Morph!
+    for (const beats of [spotBeats, morphBeats, breatheBeats]) {
+      for (let step = 0; step < 12; step++) {
+        const frame = evaluateMorphFrame(beats, (step / 12) * 6, 6, doc);
+        const rects = Object.values(frame.rectsBySlot);
+        for (let i = 0; i < rects.length; i++) {
+          for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i]!;
+            const b = rects[j]!;
+            const ox = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
+            const oy = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top);
+            expect(ox > 0.5 && oy > 0.5).toBe(false);
+          }
+        }
+      }
+    }
+
+    // 5. Custom Beats captured on host auto-activate playback cleanly
+    host.captureMotionBeat('Intro');
+    host.randomizeSeed();
+    host.captureMotionBeat('Reveal');
+    expect(host.getSnapshot().customBeats).toHaveLength(2);
+    expect(host.getSnapshot().motionSettings.choreography).toBe('morph');
+
+    host.setMotionPlaying(true);
+    expect(host.getSnapshot().motionPlaying).toBe(true);
+    host.deleteMotionBeat(host.getSnapshot().customBeats[0]!.id);
+    expect(host.getSnapshot().customBeats).toHaveLength(1);
+    host.clearMotionBeats();
+    expect(host.getSnapshot().customBeats).toHaveLength(0);
   });
 });

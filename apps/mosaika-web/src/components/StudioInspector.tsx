@@ -22,8 +22,10 @@ import {
   ImagePlus,
   Lock,
   PanelRight,
+  Pause,
   PictureInPicture2,
   Play,
+  Plus,
   RotateCcw,
   Rows2,
   Sparkles,
@@ -33,6 +35,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { MORPH_CHOREOGRAPHY_OPTIONS } from '../bentoMorph.js';
 import {
   CARD_BLOCK_OPTIONS,
   CARD_PATTERN_OPTIONS,
@@ -632,31 +635,186 @@ export function StudioInspector({
           </>
         ) : mode === 'motion' ? (
           <>
-            {/* MOTION TAB — First-class home for Entrance, Ambient, Hover & Video Export */}
-            <section className="space-y-4" aria-label="Motion studio" data-testid="motion-studio-panel">
+            {/* MOTION TAB — 3-Layer Bento Reel Choreography Studio */}
+            {/* Layer 1: Between Cards — True Spatial Bento Layout Morphing */}
+            <section className="space-y-3" aria-label="Bento morph choreography" data-testid="motion-studio-panel">
               <div className="flex items-center justify-between">
                 <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>
-                  Entrance &amp; Timing
+                  Layout Morph (Between Cards)
+                </h3>
+                <button
+                  type="button"
+                  data-testid="btn-morph-play-pause"
+                  disabled={snapshot.cards.length < 2}
+                  onClick={() => host.toggleMotionPlaying()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer disabled:opacity-35 transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: snapshot.motionPlaying ? '#059669' : activeBg,
+                    color: snapshot.motionPlaying ? '#FFFFFF' : activeFg,
+                  }}
+                >
+                  {snapshot.motionPlaying ? (
+                    <>
+                      <Pause className="w-3 h-3" />
+                      <span>Pause</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3" />
+                      <span>Play</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {MORPH_CHOREOGRAPHY_OPTIONS.map((opt) => {
+                  const active = snapshot.motionSettings.choreography === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`morph-choreography-${opt.id}`}
+                      disabled={opt.id !== 'off' && snapshot.cards.length < 2}
+                      onClick={() => host.setMotionSettings({ choreography: opt.id }, false)}
+                      className="px-2.5 py-2 rounded-lg text-left transition-all cursor-pointer disabled:opacity-40"
+                      style={{
+                        backgroundColor: active ? activeBg : well,
+                        color: active ? activeFg : fg,
+                      }}
+                    >
+                      <div className="text-[11.5px] font-semibold leading-tight">{opt.label}</div>
+                      <div className="text-[9.5px] opacity-70 mt-0.5 truncate">{opt.caption}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Loop Duration */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span style={{ color: muted }}>Loop Duration</span>
+                  <span className="font-mono tabular-nums" style={{ color: muted }}>
+                    {snapshot.motionSettings.loopDurationSec}s
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                  {[4, 6, 8, 10].map((sec) => {
+                    const active = snapshot.motionSettings.loopDurationSec === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        data-testid={`morph-duration-${sec}`}
+                        onClick={() => host.setMotionSettings({ loopDurationSec: sec }, false)}
+                        className="py-1 rounded-md text-[11px] font-mono font-medium cursor-pointer"
+                        style={{
+                          backgroundColor: active ? bg : 'transparent',
+                          color: active ? fg : muted,
+                          boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                        }}
+                      >
+                        {sec}s
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Custom Keyframe Beats (Direct your own morph!) */}
+              <div className="space-y-1.5 pt-0.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium" style={{ color: muted }}>
+                    Custom Beats {snapshot.customBeats.length > 0 ? `(${snapshot.customBeats.length})` : ''}
+                  </span>
+                  {snapshot.customBeats.length > 0 && (
+                    <button
+                      type="button"
+                      data-testid="btn-clear-beats"
+                      onClick={() => host.clearMotionBeats()}
+                      className="text-[10.5px] font-medium cursor-pointer hover:underline"
+                      style={{ color: muted }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                {snapshot.customBeats.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {snapshot.customBeats.map((b) => (
+                      <span
+                        key={b.id}
+                        data-testid={`custom-beat-pill-${b.id}`}
+                        className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-[10.5px] font-medium"
+                        style={{ backgroundColor: well, color: fg, border: `1px solid ${border}` }}
+                      >
+                        <span>{b.label}</span>
+                        <button
+                          type="button"
+                          onClick={() => host.deleteMotionBeat(b.id)}
+                          className="w-4 h-4 rounded-full inline-flex items-center justify-center hover:bg-red-500/15 hover:text-red-500 cursor-pointer"
+                          title="Remove beat"
+                        >
+                          <X className="w-2.5 h-2.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  data-testid="btn-capture-beat"
+                  disabled={snapshot.cards.length < 2}
+                  onClick={() => {
+                    const beat = host.captureMotionBeat();
+                    if (beat) {
+                      onToast(
+                        snapshot.customBeats.length + 1 >= 2
+                          ? `Captured ${beat.label} · Hit Play to morph between your Beats!`
+                          : `Captured ${beat.label} · Shuffle or drag splits, then capture Beat 2.`
+                      );
+                    }
+                  }}
+                  className="w-full py-1.5 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-35"
+                  style={{ backgroundColor: well, color: fg, border: `1px dashed ${border}` }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Capture Current Layout as Beat</span>
+                </button>
+              </div>
+            </section>
+
+            <hr style={{ borderColor: border }} />
+
+            {/* Layer 2: Inside Cards — Adaptive Media, Metrics & Entrance */}
+            <section className="space-y-3" aria-label="Inside card motion">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>
+                  Inside Cards &amp; Reveal
                 </h3>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     data-testid="btn-motion-replay"
                     onClick={() => host.replayMotion()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer"
-                    style={{ backgroundColor: activeBg, color: activeFg }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold cursor-pointer"
+                    style={{ backgroundColor: well, color: fg }}
                   >
-                    <Play className="w-3 h-3" />
+                    <Play className="w-2.5 h-2.5" />
                     <span>Replay</span>
                   </button>
                   {snapshot.motionSettings.style !== 'none' && (
                     <button
                       type="button"
                       data-testid="btn-motion-clear"
-                      onClick={() => host.setMotionSettings({ style: 'none', ambient: 'none' }, false)}
-                      className="p-1.5 rounded-md cursor-pointer"
+                      onClick={() =>
+                        host.setMotionSettings({ style: 'none', ambient: 'none', choreography: 'off' }, false)
+                      }
+                      className="p-1 rounded-md cursor-pointer"
                       style={{ backgroundColor: well, color: muted }}
-                      title="Turn off motion"
+                      title="Reset all motion"
                     >
                       <RotateCcw className="w-3 h-3" />
                     </button>
@@ -664,8 +822,51 @@ export function StudioInspector({
                 </div>
               </div>
 
+              {/* Adaptive Card & Canvas Toggles */}
+              <div className="space-y-1.5">
+                <label
+                  className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer"
+                  style={{ backgroundColor: well, color: fg }}
+                >
+                  <span>Sync Slideshows to Beats</span>
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-sync-slideshows"
+                    checked={snapshot.motionSettings.syncSlideshows}
+                    onChange={(e) => host.setMotionSettings({ syncSlideshows: e.target.checked }, false)}
+                    className="rounded accent-zinc-900 cursor-pointer"
+                  />
+                </label>
+                <label
+                  className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer"
+                  style={{ backgroundColor: well, color: fg }}
+                >
+                  <span>Animate Bars &amp; Metrics</span>
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-animate-metrics"
+                    checked={snapshot.motionSettings.animateMetrics}
+                    onChange={(e) => host.setMotionSettings({ animateMetrics: e.target.checked }, false)}
+                    className="rounded accent-zinc-900 cursor-pointer"
+                  />
+                </label>
+                <label
+                  className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer"
+                  style={{ backgroundColor: well, color: fg }}
+                >
+                  <span>Canvas Light Sweep</span>
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-light-sweep"
+                    checked={snapshot.motionSettings.lightSweep}
+                    onChange={(e) => host.setMotionSettings({ lightSweep: e.target.checked }, false)}
+                    className="rounded accent-zinc-900 cursor-pointer"
+                  />
+                </label>
+              </div>
+
               {/* Entrance Style */}
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-1">
                 {MOTION_STYLE_OPTIONS.map((opt) => {
                   const active = snapshot.motionSettings.style === opt.id;
                   return (
@@ -674,7 +875,7 @@ export function StudioInspector({
                       type="button"
                       data-testid={`motion-style-${opt.id}`}
                       onClick={() => host.setMotionSettings({ style: opt.id }, true)}
-                      className="py-2 rounded-lg text-[11.5px] font-medium transition-all cursor-pointer"
+                      className="py-1.5 rounded-md text-[11px] font-medium transition-all cursor-pointer"
                       style={{
                         backgroundColor: active ? activeBg : well,
                         color: active ? activeFg : fg,
@@ -686,61 +887,50 @@ export function StudioInspector({
                 })}
               </div>
 
-              {/* Speed & Sequence Order */}
+              {/* Tempo & Sequence Order */}
               {snapshot.motionSettings.style !== 'none' && (
-                <div className="space-y-2.5">
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-medium" style={{ color: muted }}>
-                      Tempo
-                    </span>
-                    <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
-                      {MOTION_SPEED_OPTIONS.map((sp) => {
-                        const active = snapshot.motionSettings.speed === sp.id;
-                        return (
-                          <button
-                            key={sp.id}
-                            type="button"
-                            data-testid={`motion-speed-${sp.id}`}
-                            onClick={() => host.setMotionSettings({ speed: sp.id }, true)}
-                            className="py-1.5 rounded-md text-[11px] font-medium cursor-pointer"
-                            style={{
-                              backgroundColor: active ? bg : 'transparent',
-                              color: active ? fg : muted,
-                              boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                            }}
-                          >
-                            {sp.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                    {MOTION_SPEED_OPTIONS.map((sp) => {
+                      const active = snapshot.motionSettings.speed === sp.id;
+                      return (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          data-testid={`motion-speed-${sp.id}`}
+                          onClick={() => host.setMotionSettings({ speed: sp.id }, true)}
+                          className="py-1 rounded-md text-[10.5px] font-medium cursor-pointer"
+                          style={{
+                            backgroundColor: active ? bg : 'transparent',
+                            color: active ? fg : muted,
+                            boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                          }}
+                        >
+                          {sp.label}
+                        </button>
+                      );
+                    })}
                   </div>
-
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-medium" style={{ color: muted }}>
-                      Reveal Order
-                    </span>
-                    <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
-                      {MOTION_ORDER_OPTIONS.map((ord) => {
-                        const active = snapshot.motionSettings.order === ord.id;
-                        return (
-                          <button
-                            key={ord.id}
-                            type="button"
-                            data-testid={`motion-order-${ord.id}`}
-                            onClick={() => host.setMotionSettings({ order: ord.id }, true)}
-                            className="py-1.5 rounded-md text-[11px] font-medium cursor-pointer"
-                            style={{
-                              backgroundColor: active ? bg : 'transparent',
-                              color: active ? fg : muted,
-                              boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                            }}
-                          >
-                            {ord.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                    {MOTION_ORDER_OPTIONS.map((ord) => {
+                      const active = snapshot.motionSettings.order === ord.id;
+                      return (
+                        <button
+                          key={ord.id}
+                          type="button"
+                          data-testid={`motion-order-${ord.id}`}
+                          onClick={() => host.setMotionSettings({ order: ord.id }, true)}
+                          className="py-1 rounded-md text-[10.5px] font-medium cursor-pointer"
+                          style={{
+                            backgroundColor: active ? bg : 'transparent',
+                            color: active ? fg : muted,
+                            boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                          }}
+                        >
+                          {ord.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -748,42 +938,37 @@ export function StudioInspector({
 
             <hr style={{ borderColor: border }} />
 
-            {/* Living Canvas & Hover Interactions */}
-            <section className="space-y-3.5" aria-label="Ambient and hover motion">
+            {/* Layer 3: Living Canvas, Hover & Social Reel Export */}
+            <section className="space-y-3" aria-label="Ambient, hover and reel export">
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>
-                Living Canvas &amp; Hover
+                Canvas Atmosphere &amp; Reel
               </h3>
 
-              <div className="space-y-1.5">
-                <span className="text-[11.5px] font-medium" style={{ color: muted }}>
-                  Ambient Loop
-                </span>
-                <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
-                  {AMBIENT_MOTION_OPTIONS.map((amb) => {
-                    const active = snapshot.motionSettings.ambient === amb.id;
-                    return (
-                      <button
-                        key={amb.id}
-                        type="button"
-                        data-testid={`motion-ambient-${amb.id}`}
-                        onClick={() => host.setMotionSettings({ ambient: amb.id }, false)}
-                        className="py-1.5 rounded-md text-[10.5px] font-medium cursor-pointer truncate px-1"
-                        style={{
-                          backgroundColor: active ? bg : 'transparent',
-                          color: active ? fg : muted,
-                          boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                        }}
-                      >
-                        {amb.label}
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                {AMBIENT_MOTION_OPTIONS.map((amb) => {
+                  const active = snapshot.motionSettings.ambient === amb.id;
+                  return (
+                    <button
+                      key={amb.id}
+                      type="button"
+                      data-testid={`motion-ambient-${amb.id}`}
+                      onClick={() => host.setMotionSettings({ ambient: amb.id }, false)}
+                      className="py-1.5 rounded-md text-[10.5px] font-medium cursor-pointer truncate px-1"
+                      style={{
+                        backgroundColor: active ? bg : 'transparent',
+                        color: active ? fg : muted,
+                        boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                      }}
+                    >
+                      {amb.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="space-y-1.5">
-                <span className="text-[11.5px] font-medium" style={{ color: muted }}>
-                  Interactive Hover
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium" style={{ color: muted }}>
+                  Hover Effect
                 </span>
                 <div className="grid grid-cols-4 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
                   {HOVER_INTERACTION_OPTIONS.map((opt) => {
@@ -794,7 +979,7 @@ export function StudioInspector({
                         type="button"
                         data-testid={`hover-mode-${opt.id}`}
                         onClick={() => host.setHoverMode(opt.id)}
-                        className="py-1.5 rounded-md text-[11px] font-medium transition-all cursor-pointer"
+                        className="py-1 rounded-md text-[10.5px] font-medium transition-all cursor-pointer"
                         style={{
                           backgroundColor: active ? bg : 'transparent',
                           color: active ? fg : muted,
@@ -807,12 +992,41 @@ export function StudioInspector({
                   })}
                 </div>
               </div>
-            </section>
 
-            <hr style={{ borderColor: border }} />
+              {/* 1-Click Social Reel Aspect Ratios */}
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium" style={{ color: muted }}>
+                  Social Reel Size
+                </span>
+                <div className="grid grid-cols-2 gap-1">
+                  {(
+                    [
+                      ['og-social', 'LinkedIn 1200×630'],
+                      ['ig-square', 'IG Square 1:1'],
+                      ['ig-portrait', 'IG Post 4:5'],
+                      ['ig-reel', 'Reel / Story 9:16'],
+                    ] as const
+                  ).map(([pid, label]) => {
+                    const active = snapshot.presetId === pid;
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        data-testid={`reel-preset-${pid}`}
+                        onClick={() => host.selectPreset(pid)}
+                        className="py-1.5 px-2 rounded-lg text-[10.5px] font-medium truncate cursor-pointer"
+                        style={{
+                          backgroundColor: active ? activeBg : well,
+                          color: active ? activeFg : fg,
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-            {/* Direct Social Reel Export Shortcut */}
-            <section className="space-y-2.5" aria-label="Export motion reel">
               <button
                 type="button"
                 data-testid="btn-motion-export-video"
@@ -821,11 +1035,8 @@ export function StudioInspector({
                 style={{ backgroundColor: activeBg, color: activeFg }}
               >
                 <Film className="w-3.5 h-3.5" />
-                <span>Export Motion Video (.webm)</span>
+                <span>Export Morph Reel (.webm)</span>
               </button>
-              <p className="text-[11px] leading-relaxed" style={{ color: muted }}>
-                Records your animated artboard &amp; card slideshows at 60fps for LinkedIn, Instagram, and decks.
-              </p>
             </section>
           </>
         ) : selectedCard ? (

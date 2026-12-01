@@ -6,6 +6,11 @@ import {
   type ResolvedSplitHandle,
 } from '@bento/core';
 import { Copy, Download, FileText, GripVertical, Lock, Plus, Sparkles } from 'lucide-react';
+import {
+  buildChoreographyBeats,
+  evaluateMorphFrame,
+  type MorphFrameResult,
+} from '../bentoMorph.js';
 import { computeGradientStops } from '../cardBlocks.js';
 import type { StudioCard, StudioSnapshot } from '../studioHost.js';
 import {
@@ -231,6 +236,61 @@ export function StudioCanvas({
 
   const fontSpec = useMemo(() => getFontPairing(snapshot.fontPairing), [snapshot.fontPairing]);
   const selectedSet = useMemo(() => new Set(snapshot.selectedCardIds), [snapshot.selectedCardIds]);
+
+  // Pass 2: True Bento Morph 60fps Choreography Engine
+  const choreographyBeats = useMemo(
+    () =>
+      buildChoreographyBeats(
+        snapshot.activeDoc,
+        snapshot.motionSettings.choreography,
+        snapshot.customBeats
+      ),
+    [snapshot.activeDoc, snapshot.motionSettings.choreography, snapshot.customBeats]
+  );
+
+  const shouldRunMorph =
+    choreographyBeats.length >= 2 &&
+    !editingCardId &&
+    !draggingGutter &&
+    (snapshot.motionPlaying || readOnly);
+
+  const [morphFrame, setMorphFrame] = useState<MorphFrameResult | null>(null);
+
+  useEffect(() => {
+    if (!shouldRunMorph) {
+      setMorphFrame(null);
+      return;
+    }
+    let rafId = 0;
+    const startTs = performance.now();
+    const loopSec = Math.max(3, snapshot.motionSettings.loopDurationSec || 6);
+
+    const tick = (now: number) => {
+      const elapsedSec = (now - startTs) / 1000;
+      setMorphFrame(
+        evaluateMorphFrame(choreographyBeats, elapsedSec, loopSec, snapshot.activeDoc)
+      );
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [shouldRunMorph, choreographyBeats, snapshot.motionSettings.loopDurationSec, snapshot.activeDoc]);
+
+  const isMorphingLive = Boolean(shouldRunMorph && morphFrame);
+
+  const renderCards = useMemo(() => {
+    if (!morphFrame) return snapshot.cards;
+    return snapshot.cards.map((card) => {
+      const liveRect = morphFrame.rectsBySlot[card.slotId];
+      if (!liveRect) return card;
+      return {
+        ...card,
+        rect: liveRect,
+        // Keep contour smoothly rounded/squircled while morphing proportions
+        svgPath: undefined,
+      };
+    });
+  }, [snapshot.cards, morphFrame]);
 
   const clientToCanvasPt = (clientX: number, clientY: number): { x: number; y: number } | null => {
     const svg = svgRef.current;
@@ -665,7 +725,7 @@ export function StudioCanvas({
             </filter>
 
             {/* Per-card Clip Paths & Gradients */}
-            {snapshot.cards.map((card) => {
+            {renderCards.map((card) => {
               const rx = card.cornerAdjustment * Math.min(card.rect.width, card.rect.height);
               const useSquircle =
                 snapshot.cornerStyle === 'squircle' &&
@@ -803,7 +863,7 @@ export function StudioCanvas({
           </g>
 
           {/* Cards */}
-          {snapshot.cards.map((card) => {
+          {renderCards.map((card) => {
             const isSelected = selectedSet.has(card.id);
             const isHovered = hoveredCardId === card.id;
             const isEditing = editingCardId === card.id;
@@ -1114,7 +1174,12 @@ export function StudioCanvas({
                         transition={card.slideshowTransition ?? 'crossfade'}
                         intervalSec={card.slideshowIntervalSec ?? 3.2}
                         hasScrim={card.hasScrim !== false}
-                        showDots={!isEditing}
+                        showDots={!isEditing && !isMorphingLive}
+                        forcedIndex={
+                          isMorphingLive && snapshot.motionSettings.syncSlideshows && morphFrame
+                            ? morphFrame.beatIndex
+                            : null
+                        }
                       />
                     </foreignObject>
                   </g>
@@ -1218,6 +1283,13 @@ export function StudioCanvas({
                             headlineSize={headlineSize}
                             align={align}
                             fontSpec={fontSpec}
+                            morphPulse={
+                              isMorphingLive && snapshot.motionSettings.animateMetrics && morphFrame
+                                ? morphFrame.focusedSlotId === card.slotId
+                                  ? 1
+                                  : 0.65 + 0.35 * Math.sin(morphFrame.loopProgress * Math.PI * 2)
+                                : 0
+                            }
                           />
                         </>
                       )}
@@ -1331,6 +1403,30 @@ export function StudioCanvas({
             );
           })}
 
+          {/* Pass 2: Living Canvas Diagonal Light Sweep (glides across glass/hero tiles during morph playback) */}
+          {isMorphingLive && snapshot.motionSettings.lightSweep && morphFrame && (
+            <g pointerEvents="none" data-testid="canvas-light-sweep">
+              <defs>
+                <linearGradient id="mosaika-live-sweep" x1="0" y1="0" x2="1" y2="0.4">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+                  <stop offset="50%" stopColor="#FFFFFF" stopOpacity={isDarkTheme ? '0.11' : '0.26'} />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <rect
+                x={
+                  -snapshot.canvasWidth * 0.4 +
+                  morphFrame.sweepPhase * snapshot.canvasWidth * 1.8
+                }
+                y={0}
+                width={snapshot.canvasWidth * 0.36}
+                height={snapshot.canvasHeight}
+                fill="url(#mosaika-live-sweep)"
+                transform={`skewX(-18)`}
+              />
+            </g>
+          )}
+
           {/* Subtle Film Grain Texture Overlay */}
           {snapshot.grainEnabled && (
             <rect
@@ -1342,6 +1438,28 @@ export function StudioCanvas({
               opacity={isDarkTheme ? 0.06 : 0.045}
               pointerEvents="none"
             />
+          )}
+
+          {/* Quiet Live Morph Beat Pill in top-left corner while playing in editor */}
+          {isMorphingLive && !readOnly && morphFrame && (
+            <foreignObject x={18} y={18} width={220 * uiScaleInv} height={42 * uiScaleInv} pointerEvents="none">
+              <div
+                data-testid="live-morph-beat-badge"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full shadow-md font-medium"
+                style={{
+                  backgroundColor: 'rgba(15, 23, 42, 0.76)',
+                  color: '#FFFFFF',
+                  backdropFilter: 'blur(10px)',
+                  fontSize: `${Math.round(11 * uiScaleInv)}px`,
+                }}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>
+                  {choreographyBeats[morphFrame.beatIndex]?.label ?? `Beat ${morphFrame.beatIndex + 1}`} ·{' '}
+                  {morphFrame.beatIndex + 1}/{choreographyBeats.length}
+                </span>
+              </div>
+            </foreignObject>
           )}
 
           {/* Swiss Grid Lattice Overlay */}

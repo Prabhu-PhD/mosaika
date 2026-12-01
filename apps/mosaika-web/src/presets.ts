@@ -18,6 +18,7 @@ export const CANVAS_PRESETS: readonly CanvasPreset[] = [
   { id: 'og-social', label: 'OG / LinkedIn / X (1200×630)', group: 'Social', width: 1200, height: 630, defaultPadding: 36 },
   { id: 'ig-square', label: 'Instagram Square (1080×1080)', group: 'Social', width: 1080, height: 1080, defaultPadding: 44 },
   { id: 'ig-portrait', label: 'Instagram Portrait (1080×1350)', group: 'Social', width: 1080, height: 1350, defaultPadding: 44 },
+  { id: 'ig-reel', label: 'Reel / Story 9:16 (1080×1920)', group: 'Social', width: 1080, height: 1920, defaultPadding: 48 },
   { id: 'a4-landscape', label: 'A4 Landscape (1123×794)', group: 'Print', width: 1123, height: 794, defaultPadding: 44 },
   { id: 'a4-portrait', label: 'A4 Portrait (794×1123)', group: 'Print', width: 794, height: 1123, defaultPadding: 44 },
   { id: 'poster-3x4', label: 'Editorial Poster (900×1200)', group: 'Print', width: 900, height: 1200, defaultPadding: 44 },

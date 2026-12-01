@@ -7,6 +7,8 @@ export interface CardSlideshowMediaProps {
   intervalSec?: number;
   hasScrim?: boolean;
   showDots?: boolean;
+  /** Optional Beat-synced slide index when Bento Morph choreography is playing */
+  forcedIndex?: number | null;
 }
 
 /**
@@ -19,14 +21,16 @@ export function CardSlideshowMedia({
   intervalSec = 3.2,
   hasScrim = true,
   showDots = true,
+  forcedIndex = null,
 }: CardSlideshowMediaProps) {
   const [activeIdx, setActiveIdx] = useState(0);
   const count = images.length;
-  const safeIdx = count > 0 ? activeIdx % count : 0;
+  const resolvedIdx = forcedIndex !== null && forcedIndex !== undefined ? forcedIndex : activeIdx;
+  const safeIdx = count > 0 ? ((resolvedIdx % count) + count) % count : 0;
 
   useEffect(() => {
-    if (count <= 1) {
-      setActiveIdx(0);
+    if (count <= 1 || forcedIndex !== null) {
+      if (count <= 1) setActiveIdx(0);
       return;
     }
     const ms = Math.max(1200, Math.round(intervalSec * 1000));
@@ -34,7 +38,7 @@ export function CardSlideshowMedia({
       setActiveIdx((prev) => (prev + 1) % count);
     }, ms);
     return () => window.clearInterval(timer);
-  }, [count, intervalSec]);
+  }, [count, intervalSec, forcedIndex]);
 
   if (count === 0) return null;
 
