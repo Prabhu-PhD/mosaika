@@ -58,10 +58,9 @@ export function HeaderBar({
             title="Create a new Bento layout on this slide"
             aria-label="New layout"
             data-testid="btn-new-layout"
-            className="flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[var(--bento-border)] bg-[var(--bento-well)] px-2 text-[11px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-hover)]"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--bento-border)] bg-[var(--bento-well)] text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-hover)]"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>New</span>
           </button>
         )}
 

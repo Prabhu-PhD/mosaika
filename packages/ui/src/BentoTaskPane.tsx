@@ -302,22 +302,33 @@ export function BentoTaskPane({
       setSurvivingSlots(nextSlotIds);
       survivingSlotsRef.current = nextSlotIds;
 
-      const { stashedCount } = await host.applyLayoutDiff(diff);
+      try {
+        const { stashedCount } = await host.applyLayoutDiff(diff);
 
-      if (options.applyStyle || diff.create.length > 0) {
-        const stylePayload = computeStylePayload(nextState, {
-          supportsShadows: capabilities.supportsShadows,
-          isDarkTheme: theme === 'dark',
-          commitUndoEntry: options.commitUndoEntry,
-        });
-        await host.applyStyle(nextState.bentoId, stylePayload);
-      }
+        if (options.applyStyle || diff.create.length > 0) {
+          const stylePayload = computeStylePayload(nextState, {
+            supportsShadows: capabilities.supportsShadows,
+            isDarkTheme: theme === 'dark',
+            commitUndoEntry: options.commitUndoEntry,
+          });
+          await host.applyStyle(nextState.bentoId, stylePayload);
+        }
 
-      if (stashedCount > 0) {
-        showNotice(
-          'info',
-          `Moved ${stashedCount} card(s) with content off-slide so nothing was lost.`
-        );
+        if (stashedCount > 0) {
+          showNotice(
+            'info',
+            `Moved ${stashedCount} card(s) with content off-slide so nothing was lost.`
+          );
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'PowerPoint could not apply the layout.';
+        showNotice('error', msg);
+        if (!prevState) {
+          setDocState(null);
+          docStateRef.current = null;
+          setSurvivingSlots([]);
+          survivingSlotsRef.current = [];
+        }
       }
     },
     [capabilities.supportsShadows, host, showNotice, theme]

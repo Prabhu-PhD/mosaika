@@ -74,7 +74,6 @@ function applyDefaultTextFrame(shape: OfficeShape): void {
   shape.textFrame.rightMargin = DEFAULT_TEXTFRAME_STYLE.marginRightPt;
   shape.textFrame.topMargin = DEFAULT_TEXTFRAME_STYLE.marginTopPt;
   shape.textFrame.bottomMargin = DEFAULT_TEXTFRAME_STYLE.marginBottomPt;
-  shape.textFrame.wordWrap = true;
   shape.textFrame.verticalAlignment = 'Top';
 }
 
@@ -103,10 +102,11 @@ function applyCellStyleToShape(shape: OfficeShape, style: CellStyleSpec): void {
     shape.lineFormat.visible = true;
     shape.lineFormat.color = style.borderColorHex;
     shape.lineFormat.weight = style.borderWeightPt;
-    shape.lineFormat.transparency = Math.max(0, Math.min(1, style.borderTransparency));
     shape.lineFormat.dashStyle = style.borderDashed ? 'Dash' : 'Solid';
   }
+}
 
+function applyCellFontColorToShape(shape: OfficeShape, style: CellStyleSpec): void {
   if (shape.textFrame?.textRange?.font && style.textColorHex) {
     shape.textFrame.textRange.font.color = style.textColorHex;
   }
@@ -378,6 +378,9 @@ export class OfficeJsBentoHost implements IBentoHost {
         }
       }
 
+      const touchedForRadius: Array<{ shape: OfficeShape; cornerAdjustment: number }> = [];
+      const newlyCreated: OfficeShape[] = [];
+
       // 1. Update surviving cards in-place (Rule 4: preserves text & imagery)
       for (const spec of diff.update) {
         const shape = existingBySlot.get(spec.slotId);
@@ -386,8 +389,8 @@ export class OfficeJsBentoHost implements IBentoHost {
         shape.top = spec.rect.top;
         shape.width = Math.max(1, spec.rect.width);
         shape.height = Math.max(1, spec.rect.height);
-        applyCornerAdjustmentZeroBased(shape, spec.cornerAdjustment, has110);
         writeCellMetadata(shape, spec);
+        touchedForRadius.push({ shape, cornerAdjustment: spec.cornerAdjustment });
       }
 
       // 2. Create new cards (Rule 5: Always RoundRectangle with 0-based adjustment)
@@ -398,10 +401,10 @@ export class OfficeJsBentoHost implements IBentoHost {
           width: Math.max(1, spec.rect.width),
           height: Math.max(1, spec.rect.height),
         });
-        applyCornerAdjustmentZeroBased(created, spec.cornerAdjustment, has110);
-        applyDefaultTextFrame(created);
         writeCellMetadata(created, spec);
         existingBySlot.set(spec.slotId, created);
+        newlyCreated.push(created);
+        touchedForRadius.push({ shape: created, cornerAdjustment: spec.cornerAdjustment });
       }
 
       // 3. Retire removed slots non-destructively (Rule 4: delete empty, stash non-empty off-slide)
@@ -432,7 +435,33 @@ export class OfficeJsBentoHost implements IBentoHost {
         }
       }
 
+      // Sync Batch 1 (Core Geometry + Tags) so cards are ALWAYS committed even if optional polish fails
       await context.sync();
+
+      // Sync Batch 2 (Best-effort PowerPointApi 1.10 corner radius adjustment)
+      if (has110 && touchedForRadius.length > 0) {
+        try {
+          for (const item of touchedForRadius) {
+            applyCornerAdjustmentZeroBased(item.shape, item.cornerAdjustment, has110);
+          }
+          await context.sync();
+        } catch {
+          // Corner adjustment unsupported on this shape/build; geometry already succeeded
+        }
+      }
+
+      // Sync Batch 3 (Best-effort default TextFrame margins & top alignment on newly created cards)
+      if (newlyCreated.length > 0) {
+        try {
+          for (const shape of newlyCreated) {
+            applyDefaultTextFrame(shape);
+          }
+          await context.sync();
+        } catch {
+          // TextFrame formatting unsupported on this build; geometry already succeeded
+        }
+      }
+
       return { stashedCount };
     });
   }
@@ -444,7 +473,7 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load('items/id,items/tags/items,items/fill/type');
+      slide.shapes.load('items/id,items/tags/items');
       await context.sync();
 
       const bySlot = new Map<string, OfficeShape>();
@@ -455,13 +484,39 @@ export class OfficeJsBentoHost implements IBentoHost {
         if (slotId) bySlot.set(slotId, sh);
       }
 
+      // Best-effort load of fill/type ONLY on our own Bento cards so image fills are preserved
+      if (bySlot.size > 0) {
+        try {
+          for (const sh of bySlot.values()) {
+            sh.fill.load('type');
+          }
+          await context.sync();
+        } catch {
+          // Proceed cleanly if fill/type is unavailable
+        }
+      }
+
+      const styledPairs: Array<{ shape: OfficeShape; style: CellStyleSpec }> = [];
       for (const cellStyle of payload.cells) {
         const shape = bySlot.get(cellStyle.slotId);
         if (!shape) continue;
         applyCellStyleToShape(shape, cellStyle);
+        styledPairs.push({ shape, style: cellStyle });
       }
 
       await context.sync();
+
+      // Best-effort text color pass (isolated so empty shapes never abort fill/border styling)
+      if (styledPairs.length > 0) {
+        try {
+          for (const pair of styledPairs) {
+            applyCellFontColorToShape(pair.shape, pair.style);
+          }
+          await context.sync();
+        } catch {
+          // Ignore font color failure on empty shapes
+        }
+      }
     });
   }
 
@@ -541,6 +596,11 @@ export class OfficeJsBentoHost implements IBentoHost {
       }
 
       let createdSlideCount = 0;
+      const createdCards: Array<{
+        card: OfficeShape;
+        cornerAdjustment: number;
+        style?: CellStyleSpec;
+      }> = [];
       for (const item of items) {
         // PRD Section 7.3: Match active slide's slideMasterId + layoutId (PowerPointApi 1.3)
         const newSlide =
@@ -557,20 +617,45 @@ export class OfficeJsBentoHost implements IBentoHost {
             width: Math.max(1, spec.rect.width),
             height: Math.max(1, spec.rect.height),
           });
-          applyCornerAdjustmentZeroBased(card, spec.cornerAdjustment, has110);
-          applyDefaultTextFrame(card);
           writeCellMetadata(card, spec);
 
           const style = styleBySlot.get(spec.slotId);
           if (style) {
             applyCellStyleToShape(card, style);
           }
+          createdCards.push({ card, cornerAdjustment: spec.cornerAdjustment, style });
         }
 
         createdSlideCount += 1;
       }
 
       await context.sync();
+
+      if (has110 && createdCards.length > 0) {
+        try {
+          for (const entry of createdCards) {
+            applyCornerAdjustmentZeroBased(entry.card, entry.cornerAdjustment, has110);
+          }
+          await context.sync();
+        } catch {
+          // Optional corner radius adjustment
+        }
+      }
+
+      if (createdCards.length > 0) {
+        try {
+          for (const entry of createdCards) {
+            applyDefaultTextFrame(entry.card);
+            if (entry.style) {
+              applyCellFontColorToShape(entry.card, entry.style);
+            }
+          }
+          await context.sync();
+        } catch {
+          // Optional textFrame / font styling
+        }
+      }
+
       return { createdSlideCount };
     });
   }
@@ -631,9 +716,7 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load(
-        'items/id,items/name,items/left,items/top,items/width,items/height,items/tags/items,items/fill/type'
-      );
+      slide.shapes.load('items/id,items/name,items/left,items/top,items/width,items/height,items/tags/items');
       await context.sync();
 
       const byId = new Map<string, OfficeShape>();
@@ -644,6 +727,11 @@ export class OfficeJsBentoHost implements IBentoHost {
       const cellBySlot = new Map(payload.cells.map((c) => [c.slotId, c]));
       const styleBySlot = new Map(payload.stylePayload.cells.map((c) => [c.slotId, c]));
       let convertedCount = 0;
+      const convertedEntries: Array<{
+        shape: OfficeShape;
+        cornerAdjustment: number;
+        style?: CellStyleSpec;
+      }> = [];
 
       for (const assignment of payload.assignments) {
         const shape = byId.get(assignment.sourceShapeId);
@@ -654,18 +742,43 @@ export class OfficeJsBentoHost implements IBentoHost {
         shape.top = spec.rect.top;
         shape.width = spec.rect.width;
         shape.height = spec.rect.height;
-        applyCornerAdjustmentZeroBased(shape, spec.cornerAdjustment, has110);
-        applyDefaultTextFrame(shape);
         writeCellMetadata(shape, spec);
 
         const style = styleBySlot.get(spec.slotId);
         if (style) {
           applyCellStyleToShape(shape, style);
         }
+        convertedEntries.push({ shape, cornerAdjustment: spec.cornerAdjustment, style });
         convertedCount += 1;
       }
 
       await context.sync();
+
+      if (has110 && convertedEntries.length > 0) {
+        try {
+          for (const entry of convertedEntries) {
+            applyCornerAdjustmentZeroBased(entry.shape, entry.cornerAdjustment, has110);
+          }
+          await context.sync();
+        } catch {
+          // Optional corner radius
+        }
+      }
+
+      if (convertedEntries.length > 0) {
+        try {
+          for (const entry of convertedEntries) {
+            applyDefaultTextFrame(entry.shape);
+            if (entry.style) {
+              applyCellFontColorToShape(entry.shape, entry.style);
+            }
+          }
+          await context.sync();
+        } catch {
+          // Optional textFrame / font styling
+        }
+      }
+
       return { convertedCount };
     });
   }
@@ -679,7 +792,7 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load('items/id,items/tags/items,items/textFrame/textRange/text');
+      slide.shapes.load('items/id,items/tags/items');
       await context.sync();
 
       for (const sh of slide.shapes.items ?? []) {
@@ -707,9 +820,7 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load(
-        'items/id,items/tags/items,items/fill/type,items/textFrame/textRange/font/color'
-      );
+      slide.shapes.load('items/id,items/tags/items');
       await context.sync();
 
       const bentoShapes = (slide.shapes.items ?? []).filter(
@@ -724,16 +835,32 @@ export class OfficeJsBentoHost implements IBentoHost {
       });
       const targets = heroShapes.length > 0 ? heroShapes : [bentoShapes[0]!];
 
+      try {
+        for (const sh of targets) {
+          sh.fill.load('type');
+        }
+        await context.sync();
+      } catch {
+        // Proceed if fill/type unavailable
+      }
+
       for (const sh of targets) {
         if (sh.fill.type !== 'Image') {
           sh.fill.setSolidColor(accentHex);
         }
-        if (sh.textFrame?.textRange?.font) {
-          sh.textFrame.textRange.font.color = textOnAccentHex;
-        }
       }
-
       await context.sync();
+
+      try {
+        for (const sh of targets) {
+          if (sh.textFrame?.textRange?.font) {
+            sh.textFrame.textRange.font.color = textOnAccentHex;
+          }
+        }
+        await context.sync();
+      } catch {
+        // Ignore font color failure on empty shapes
+      }
     });
   }
 
@@ -755,14 +882,28 @@ export class OfficeJsBentoHost implements IBentoHost {
         );
         const texts: Record<string, string> = {};
         if (slide) {
-          slide.shapes.load('items/id,items/tags/items,items/textFrame/textRange/text');
+          slide.shapes.load('items/id,items/tags/items');
           await context.sync();
+          const matched: Array<{ sh: OfficeShape; sid: string }> = [];
           for (const sh of slide.shapes.items ?? []) {
             const tags = getTagMap(sh);
             if (readTag(tags, BENTO_TAGS.ID) !== doc.bentoId) continue;
             const sid = readTag(tags, BENTO_TAGS.SLOT_ID);
-            const txt = sh.textFrame?.textRange?.text?.trim();
-            if (sid && txt) texts[sid] = txt;
+            if (sid) matched.push({ sh, sid });
+          }
+          if (matched.length > 0) {
+            try {
+              for (const item of matched) {
+                item.sh.textFrame?.textRange?.load('text');
+              }
+              await context.sync();
+              for (const item of matched) {
+                const txt = item.sh.textFrame?.textRange?.text?.trim();
+                if (txt) texts[item.sid] = txt;
+              }
+            } catch {
+              // Proceed without existing text if host shape lacks textFrame
+            }
           }
         }
         return {
