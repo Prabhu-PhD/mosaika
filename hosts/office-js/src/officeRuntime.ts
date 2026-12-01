@@ -112,6 +112,13 @@ export interface OfficePresentation {
   pageSetup?: OfficePageSetup;
   getSelectedSlides(): OfficeSlideCollection;
   getSelectedShapes(): OfficeShapeCollection;
+  insertSlidesFromBase64?(
+    base64File: string,
+    options?: {
+      formatting?: 'KeepSourceFormatting' | 'UseDestinationTheme';
+      targetSlideId?: string;
+    }
+  ): void;
 }
 
 export interface OfficeRequestContext {

@@ -1,4 +1,5 @@
 import type {
+  BentoDocumentState,
   CellRole,
   CellShapeKind,
   EntranceAnimationSpec,
@@ -122,5 +123,23 @@ export interface IBentoHost {
   detachBento(bentoId: string): Promise<void>;
   mosaikafySelection?(payload: MosaikafyPayload): Promise<{ convertedCount: number }>;
   applyEntranceAnimations?(bentoId: string, spec: EntranceAnimationSpec): Promise<void>;
+  /** Optional: Populate text directly into Bento card shapes by slotId (used by Paste Notes -> Auto-Bento) */
+  setCardTexts?(bentoId: string, textBySlot: Record<string, string>): Promise<void>;
+  /** Optional: Apply a custom Brand Accent hex + WCAG contrast text color onto Hero card(s) */
+  applyBrandAccent?(
+    bentoId: string,
+    accentHex: string,
+    textOnAccentHex: string
+  ): Promise<void>;
+  /** Optional: Insert a native PowerPoint Morph-ready multi-slide Bento sequence */
+  insertMorphSequence?(
+    doc: BentoDocumentState,
+    options: {
+      choreography: 'spotlight' | 'morph' | 'breathe';
+      brandAccentHex?: string;
+      isDarkTheme?: boolean;
+      textBySlot?: Record<string, string>;
+    }
+  ): Promise<{ insertedSlideCount: number; usedNativeMorphPptx: boolean }>;
   onSelectionChanged?(handler: () => void): () => void;
 }

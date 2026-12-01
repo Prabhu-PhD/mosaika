@@ -34,6 +34,7 @@ interface MockOfficeSlide extends OfficeSlide {
 
 function createMockOfficeEnvironment(options: {
   has110: boolean;
+  supportsBase64Insert?: boolean;
   slideWidth?: number;
   slideHeight?: number;
   theme?: 'light' | 'dark';
@@ -41,6 +42,7 @@ function createMockOfficeEnvironment(options: {
   let shapeSeq = 1;
   let slideSeq = 1;
   const slides: MockOfficeSlide[] = [];
+  const insertedBase64Payloads: string[] = [];
   let selectedShapeIds: string[] = [];
 
   function makeShape(
@@ -236,6 +238,13 @@ function createMockOfficeEnvironment(options: {
               addGeometricShape: active.shapes.addGeometricShape,
             };
           },
+          ...(options.supportsBase64Insert
+            ? {
+                insertSlidesFromBase64(base64File: string) {
+                  insertedBase64Payloads.push(base64File);
+                },
+              }
+            : {}),
         },
         async sync() {
           // No-op in mock
@@ -249,6 +258,7 @@ function createMockOfficeEnvironment(options: {
     runtime,
     slides,
     firstSlide,
+    insertedBase64Payloads,
     setSelectedShapeIds(ids: string[]) {
       selectedShapeIds = ids;
     },
@@ -507,5 +517,64 @@ describe('@bento/office-js OfficeJsBentoHost', () => {
     expect(s2.textFrame!.textRange.text).toBe('Proof Point A');
     expect(s3.textFrame!.textRange.text).toBe('Proof Point B');
     expect(s1.tagStore.get(BENTO_TAGS.ID)).toBe(built.value.state.bentoId);
+  });
+
+  it('supports Paste Notes setCardTexts, Brand Accent tinting, and native insertSlidesFromBase64 3-Slide Morph Sequences', async () => {
+    const env = createMockOfficeEnvironment({ has110: true, supportsBase64Insert: true });
+    const host = new OfficeJsBentoHost(env.runtime);
+
+    const doc = createIntentBentoDocument(
+      { left: 40, top: 40, width: 880, height: 460 },
+      'executive-brief',
+      { count: 4, seed: 48219 }
+    );
+    expect(doc.ok).toBe(true);
+    if (!doc.ok) return;
+
+    const diff = computeLayoutDiff(null, doc.value, new Set(), {
+      commitUndoEntry: true,
+      supportsCustomGeometry: false,
+    });
+    await host.applyLayoutDiff(diff);
+
+    // 1. Populate native PowerPoint shapes from pasted notes
+    await host.setCardTexts(doc.value.bentoId, {
+      slot_01: 'Q4 Growth Summary\nStrong enterprise momentum.',
+      slot_02: '$12.4M (+185% YoY)\nAnnual Recurring Revenue',
+    });
+    const slot1Shape = env.firstSlide.shapeList.find(
+      (s) => s.tagStore.get(BENTO_TAGS.SLOT_ID) === 'slot_01'
+    );
+    const slot2Shape = env.firstSlide.shapeList.find(
+      (s) => s.tagStore.get(BENTO_TAGS.SLOT_ID) === 'slot_02'
+    );
+    expect(slot1Shape?.textFrame?.textRange.text).toContain('Q4 Growth Summary');
+    expect(slot2Shape?.textFrame?.textRange.text).toContain('$12.4M');
+
+    // 2. Apply Brand Accent onto Hero shape with WCAG contrast foreground
+    await host.applyBrandAccent(doc.value.bentoId, '#059669', '#FFFFFF');
+    expect(slot1Shape?.fill.foregroundColor).toBe('#059669');
+    expect(slot1Shape?.textFrame?.textRange.font.color).toBe('#FFFFFF');
+
+    // 3. Insert 3-Slide Native Morph Sequence via insertSlidesFromBase64 (base64 PPTX!)
+    const morphRes = await host.insertMorphSequence(doc.value, {
+      choreography: 'spotlight',
+      brandAccentHex: '#059669',
+      isDarkTheme: false,
+    });
+    expect(morphRes.usedNativeMorphPptx).toBe(true);
+    expect(morphRes.insertedSlideCount).toBe(3);
+    expect(env.insertedBase64Payloads).toHaveLength(1);
+    expect(env.insertedBase64Payloads[0]!.length).toBeGreaterThan(1000);
+
+    // 4. Verify graceful fallback when insertSlidesFromBase64 is unavailable on legacy hosts
+    const legacyEnv = createMockOfficeEnvironment({ has110: false, supportsBase64Insert: false });
+    const legacyHost = new OfficeJsBentoHost(legacyEnv.runtime);
+    const fallbackRes = await legacyHost.insertMorphSequence(doc.value, {
+      choreography: 'breathe',
+    });
+    expect(fallbackRes.usedNativeMorphPptx).toBe(false);
+    expect(fallbackRes.insertedSlideCount).toBe(3);
+    expect(legacyEnv.slides.length).toBe(4); // 1 initial + 3 beat slides
   });
 });

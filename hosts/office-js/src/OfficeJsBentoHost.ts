@@ -5,6 +5,7 @@ import {
   BENTO_STASH_TOP_START_PT,
   BENTO_TAG_KEYS,
   BENTO_TAGS,
+  type BentoDocumentState,
   type CellRenderSpec,
   type CellStyleSpec,
   type HostCapabilities,
@@ -16,7 +17,12 @@ import {
   type SelectionContext,
   type StyleApplyPayload,
 } from '@bento/contract';
-import { DEFAULT_TEXTFRAME_STYLE, round2 } from '@bento/core';
+import {
+  buildCellRenderSpecs,
+  computeStylePayload,
+  DEFAULT_TEXTFRAME_STYLE,
+  round2,
+} from '@bento/core';
 import {
   createBrowserOfficeRuntime,
   type OfficeRequestContext,
@@ -644,5 +650,151 @@ export class OfficeJsBentoHost implements IBentoHost {
       await context.sync();
       return { convertedCount };
     });
+  }
+
+  public async setCardTexts(
+    bentoId: string,
+    textBySlot: Record<string, string>
+  ): Promise<void> {
+    const has110 = this.hasPowerPointApi110();
+    return this.runtime.run(async (context) => {
+      const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
+      if (!slide) throw new Error('No active PowerPoint slide found.');
+
+      slide.shapes.load('items/id,items/tags/items,items/textFrame/textRange/text');
+      await context.sync();
+
+      for (const sh of slide.shapes.items ?? []) {
+        const tags = getTagMap(sh);
+        if (readTag(tags, BENTO_TAGS.ID) !== bentoId) continue;
+        const slotId = readTag(tags, BENTO_TAGS.SLOT_ID);
+        if (!slotId || !(slotId in textBySlot)) continue;
+        const nextText = textBySlot[slotId];
+        if (typeof nextText === 'string' && sh.textFrame?.textRange) {
+          sh.textFrame.textRange.text = nextText;
+        }
+      }
+
+      await context.sync();
+    });
+  }
+
+  public async applyBrandAccent(
+    bentoId: string,
+    accentHex: string,
+    textOnAccentHex: string
+  ): Promise<void> {
+    const has110 = this.hasPowerPointApi110();
+    return this.runtime.run(async (context) => {
+      const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
+      if (!slide) throw new Error('No active PowerPoint slide found.');
+
+      slide.shapes.load(
+        'items/id,items/tags/items,items/fill/type,items/textFrame/textRange/font/color'
+      );
+      await context.sync();
+
+      const bentoShapes = (slide.shapes.items ?? []).filter(
+        (sh) => readTag(getTagMap(sh), BENTO_TAGS.ID) === bentoId
+      );
+      if (bentoShapes.length === 0) return;
+
+      // Apply accent to Hero card (slot_01 / first card if no explicit hero tag)
+      const heroShapes = bentoShapes.filter((sh) => {
+        const slot = readTag(getTagMap(sh), BENTO_TAGS.SLOT_ID);
+        return slot === 'slot_01';
+      });
+      const targets = heroShapes.length > 0 ? heroShapes : [bentoShapes[0]!];
+
+      for (const sh of targets) {
+        if (sh.fill.type !== 'Image') {
+          sh.fill.setSolidColor(accentHex);
+        }
+        if (sh.textFrame?.textRange?.font) {
+          sh.textFrame.textRange.font.color = textOnAccentHex;
+        }
+      }
+
+      await context.sync();
+    });
+  }
+
+  public async insertMorphSequence(
+    doc: BentoDocumentState,
+    options: {
+      choreography: 'spotlight' | 'morph' | 'breathe';
+      brandAccentHex?: string;
+      isDarkTheme?: boolean;
+      textBySlot?: Record<string, string>;
+    }
+  ): Promise<{ insertedSlideCount: number; usedNativeMorphPptx: boolean }> {
+    const has110 = this.hasPowerPointApi110();
+    const { slideBounds, canInsertBase64, currentTexts } = await this.runtime.run(
+      async (context) => {
+        const { slide, slideBounds: bounds } = await this.resolveActiveSlideAndBounds(
+          context,
+          has110
+        );
+        const texts: Record<string, string> = {};
+        if (slide) {
+          slide.shapes.load('items/id,items/tags/items,items/textFrame/textRange/text');
+          await context.sync();
+          for (const sh of slide.shapes.items ?? []) {
+            const tags = getTagMap(sh);
+            if (readTag(tags, BENTO_TAGS.ID) !== doc.bentoId) continue;
+            const sid = readTag(tags, BENTO_TAGS.SLOT_ID);
+            const txt = sh.textFrame?.textRange?.text?.trim();
+            if (sid && txt) texts[sid] = txt;
+          }
+        }
+        return {
+          slideBounds: bounds,
+          canInsertBase64: typeof context.presentation.insertSlidesFromBase64 === 'function',
+          currentTexts: texts,
+        };
+      }
+    );
+
+    const mergedTexts = { ...currentTexts, ...(options.textBySlot ?? {}) };
+
+    if (canInsertBase64) {
+      const { buildMorphSequenceBase64Pptx } = await import('./morphPptxBuilder.js');
+      const { base64, slideCount } = await buildMorphSequenceBase64Pptx(doc, {
+        choreography: options.choreography,
+        slideWidthPt: slideBounds.width,
+        slideHeightPt: slideBounds.height,
+        brandAccentHex: options.brandAccentHex,
+        isDarkTheme: options.isDarkTheme,
+        textBySlot: mergedTexts,
+      });
+
+      await this.runtime.run(async (context) => {
+        context.presentation.insertSlidesFromBase64?.(base64, {
+          formatting: 'KeepSourceFormatting',
+        });
+        await context.sync();
+      });
+
+      return { insertedSlideCount: slideCount, usedNativeMorphPptx: true };
+    }
+
+    // Graceful fallback for older PowerPoint hosts without insertSlidesFromBase64
+    const { buildOfficeMorphBeatDocs } = await import('./morphPptxBuilder.js');
+    const beatDocs = buildOfficeMorphBeatDocs(doc, options.choreography);
+    const items: MultiSlideItem[] = beatDocs.map((beatDoc) => ({
+      bentoId: beatDoc.bentoId,
+      cells: buildCellRenderSpecs(beatDoc, { supportsCustomGeometry: false }).map((c) => ({
+        ...c,
+        shapeName: `!!bento_${c.slotId}`,
+      })),
+      stylePayload: computeStylePayload(beatDoc, {
+        supportsShadows: false,
+        isDarkTheme: Boolean(options.isDarkTheme),
+        commitUndoEntry: false,
+      }),
+      applyMorphTransition: false,
+    }));
+    const res = await this.generateMultiSlides(items);
+    return { insertedSlideCount: res.createdSlideCount, usedNativeMorphPptx: false };
   }
 }

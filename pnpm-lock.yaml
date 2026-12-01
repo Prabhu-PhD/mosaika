@@ -78,6 +78,9 @@ importers:
       '@bento/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      pptxgenjs:
+        specifier: ^4.0.1
+        version: 4.0.1
       react:
         specifier: ^19.0.0
         version: 19.3.1

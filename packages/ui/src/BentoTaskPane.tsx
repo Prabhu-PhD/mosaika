@@ -50,14 +50,14 @@ import {
 } from '@bento/core';
 import { ArrowLeft } from 'lucide-react';
 import { ActionRow } from './components/ActionRow.js';
-import { CoreSliders } from './components/CoreSliders.js';
-import { Drawers } from './components/Drawers.js';
 import { EntryView } from './components/EntryView.js';
 import { HeaderBar } from './components/HeaderBar.js';
 import { IntentBar } from './components/IntentPicker.js';
 import { LibraryView } from './components/LibraryView.js';
 import { Minimap } from './components/Minimap.js';
+import { TaskPaneTabs, type OfficeMorphChoreography } from './components/TaskPaneTabs.js';
 import { ToastBanner, type ToastNotice } from './components/ToastBanner.js';
+import { parseSlideNotes } from './notesHelper.js';
 import {
   createEmptyUndoHistory,
   createSeedHistory,
@@ -118,6 +118,8 @@ export function BentoTaskPane({
   const [notice, setNotice] = useState<ToastNotice | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isLibraryBrowserOpen, setIsLibraryBrowserOpen] = useState(false);
+  const [brandAccentHex, setBrandAccentHex] = useState<string | null>(null);
+  const [noteTextsBySlot, setNoteTextsBySlot] = useState<Record<string, string>>({});
   const [activeMotionPreset, setActiveMotionPreset] = useState<EntranceAnimationPreset>('none');
   const [savedBlueprints, setSavedBlueprints] = useState<SavedBentoBlueprint[]>(() =>
     loadSavedBlueprints()
@@ -333,6 +335,87 @@ export function BentoTaskPane({
         applyStyle: true,
       })
     );
+  };
+
+  // Paste Notes -> Auto-Bento Slide directly into PowerPoint
+  const handleBuildFromNotes = (rawNotes: string) => {
+    const plan = parseSlideNotes(rawNotes);
+    if (plan.cards.length === 0) {
+      showNotice('warning', 'Paste at least one heading or bullet to build a slide.');
+      return;
+    }
+
+    const slideBounds = selection?.slideBounds ?? { left: 0, top: 0, width: 960, height: 540 };
+    const autoRect = computeAutoFitRect(slideBounds);
+    const count = Math.max(2, Math.min(8, plan.cards.length));
+    const created = createIntentBentoDocument(autoRect, plan.intent, { count });
+    if (!created.ok) {
+      showNotice('error', created.message);
+      return;
+    }
+
+    const nextState = created.value;
+    const specs = buildCellRenderSpecs(nextState, {
+      supportsCustomGeometry: capabilities.supportsCustomGeometry,
+    });
+    const heroSpecs = specs.filter((s) => s.role === 'hero');
+    const stdSpecs = specs.filter((s) => s.role !== 'hero');
+    const orderedSpecs = [...heroSpecs, ...stdSpecs];
+    const textBySlot: Record<string, string> = {};
+    orderedSpecs.forEach((spec, idx) => {
+      const card = plan.cards[idx];
+      if (card) textBySlot[spec.slotId] = card.fullText;
+    });
+
+    setDocState(nextState);
+    setNoteTextsBySlot(textBySlot);
+    setUndoHistory(createEmptyUndoHistory());
+    setSeedHistory(createSeedHistory(nextState.params.seed));
+    setSelectedSlots([]);
+    survivingSlotsRef.current = [];
+
+    void queueRef.current.enqueue(async () => {
+      await commitStateToHost(null, nextState, {
+        deletePlaceholderSelection: false,
+        commitUndoEntry: true,
+        applyStyle: true,
+      });
+      if (host.setCardTexts) {
+        await host.setCardTexts(nextState.bentoId, textBySlot);
+      }
+      showNotice('success', `Built ${plan.cards.length}-card Bento slide from your notes.`);
+    });
+  };
+
+  const handleApplyBrandAccent = (accentHex: string, textOnAccentHex: string) => {
+    if (!docState || !host.applyBrandAccent) return;
+    setBrandAccentHex(accentHex);
+    const id = docState.bentoId;
+    void queueRef.current.enqueue(async () => {
+      await host.applyBrandAccent?.(id, accentHex, textOnAccentHex);
+      showNotice('success', `Applied brand accent ${accentHex.toUpperCase()} to Hero card.`);
+    });
+  };
+
+  const handleInsertMorphSequence = (choreography: OfficeMorphChoreography) => {
+    if (!docState || !host.insertMorphSequence) return;
+    const activeDoc = docState;
+    void queueRef.current.enqueue(async () => {
+      const res = await host.insertMorphSequence?.(activeDoc, {
+        choreography,
+        brandAccentHex: brandAccentHex ?? undefined,
+        isDarkTheme: theme === 'dark',
+        textBySlot: noteTextsBySlot,
+      });
+      if (res) {
+        showNotice(
+          'success',
+          res.usedNativeMorphPptx
+            ? `Inserted ${res.insertedSlideCount} Morph-ready slides! Select them → Transitions → Morph.`
+            : `Inserted ${res.insertedSlideCount} layout beat slides.`
+        );
+      }
+    });
   };
 
   // Phase 3: Non-destructive Mosaika-fy of 2+ selected slide shapes
@@ -969,6 +1052,7 @@ export function BentoTaskPane({
             onCreateInSelected={handleCreateInSelected}
             onMosaikafySelected={handleMosaikafySelected}
             onAutoFitSlide={handleAutoFitSlide}
+            onBuildFromNotes={handleBuildFromNotes}
             onInsertTemplate={handleInsertTemplate}
             onInsertSavedBlueprint={handleInsertSavedBlueprint}
             onDeleteSavedBlueprint={handleDeleteSavedBlueprint}
@@ -1057,36 +1141,32 @@ export function BentoTaskPane({
               />
             </div>
 
-            {/* Scrollable Controls & Exclusive Accordions */}
-            <div
-              data-testid="bento-controls-scroll"
-              className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden"
-            >
-              <CoreSliders
-                state={docState}
-                capabilities={capabilities}
-                onChangeCount={handleChangeCount}
-                onChangeGutter={handleChangeGutter}
-                onChangeRadius={handleChangeRadius}
-                onChangeHeroBias={handleChangeHeroBias}
-                onCommitSlider={handleCommitSlider}
-              />
-
-              <Drawers
-                state={docState}
-                capabilities={capabilities}
-                hasSingleSelectedCard={selectedSlots.length === 1}
-                activeMotionPreset={activeMotionPreset}
-                onSelectPreset={handleSelectPreset}
-                onSelectHierarchy={handleSelectHierarchy}
-                onSyncStyleFromSelected={handleSyncStyleFromSelected}
-                onApplyEntranceAnimation={handleApplyEntranceAnimation}
-                onSaveToLibrary={() => handleSaveCurrentLayout()}
-                onGenerateMultiSlides={handleGenerateMultiSlides}
-                onReorderReadingOrder={handleReorderReadingOrder}
-                onDetachBento={handleDetachBento}
-              />
-            </div>
+            {/* Calm 3-Tab Editor (Layout | Style | Morph) — matches Mosaika Web Studio */}
+            <TaskPaneTabs
+              state={docState}
+              capabilities={capabilities}
+              hasSingleSelectedCard={selectedSlots.length === 1}
+              brandAccentHex={brandAccentHex}
+              supportsBrandAccent={Boolean(host.applyBrandAccent)}
+              supportsMorphSequence={Boolean(host.insertMorphSequence)}
+              activeMotionPreset={activeMotionPreset}
+              isBusy={isSyncing}
+              onChangeCount={handleChangeCount}
+              onChangeGutter={handleChangeGutter}
+              onChangeRadius={handleChangeRadius}
+              onChangeHeroBias={handleChangeHeroBias}
+              onCommitSlider={handleCommitSlider}
+              onSelectPreset={handleSelectPreset}
+              onSelectHierarchy={handleSelectHierarchy}
+              onApplyBrandAccent={handleApplyBrandAccent}
+              onSyncStyleFromSelected={handleSyncStyleFromSelected}
+              onInsertMorphSequence={handleInsertMorphSequence}
+              onApplyEntranceAnimation={handleApplyEntranceAnimation}
+              onSaveToLibrary={() => handleSaveCurrentLayout()}
+              onGenerateMultiSlides={handleGenerateMultiSlides}
+              onReorderReadingOrder={handleReorderReadingOrder}
+              onDetachBento={handleDetachBento}
+            />
 
             <ActionRow
               count={docState.params.count}
