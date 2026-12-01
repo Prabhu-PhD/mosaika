@@ -1,11 +1,9 @@
-import { ImagePlus } from 'lucide-react';
 import type { StudioCard } from '../studioHost.js';
 
 export interface StructuredWidgetEditorProps {
   card: StudioCard;
   isDarkTheme: boolean;
   onChangeText: (nextText: string) => void;
-  onRequestPhotoUpload: () => void;
 }
 
 function splitLines(text: string): string[] {
@@ -29,7 +27,6 @@ export function StructuredWidgetEditor({
   card,
   isDarkTheme,
   onChangeText,
-  onRequestPhotoUpload,
 }: StructuredWidgetEditorProps) {
   const well = isDarkTheme ? '#181A20' : '#F6F7F9';
   const border = isDarkTheme ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.09)';
@@ -413,15 +410,6 @@ export function StructuredWidgetEditor({
             style={inputStyle}
           />
         </div>
-        <button
-          type="button"
-          onClick={onRequestPhotoUpload}
-          className="w-full h-8 px-3 rounded-lg text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
-          style={inputStyle}
-        >
-          <ImagePlus className="w-3.5 h-3.5" />
-          <span>{card.imageDataUrl ? 'Replace Screen Image' : 'Upload Screen Image'}</span>
-        </button>
       </div>
     );
   }
@@ -429,7 +417,6 @@ export function StructuredWidgetEditor({
   if (blockType === 'slideshow') {
     const title = lines[0] ?? '';
     const caption = lines.slice(1).join(' ');
-    const count = card.images?.length ?? (card.imageDataUrl ? 1 : 0);
     return (
       <div className="space-y-2.5" data-testid="structured-editor-slideshow">
         <div className="space-y-1">
@@ -462,16 +449,6 @@ export function StructuredWidgetEditor({
             style={inputStyle}
           />
         </div>
-        <button
-          type="button"
-          data-testid="btn-slideshow-add-photos"
-          onClick={onRequestPhotoUpload}
-          className="w-full h-8 px-3 rounded-lg text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
-          style={inputStyle}
-        >
-          <ImagePlus className="w-3.5 h-3.5" />
-          <span>{count > 0 ? `Add More Photos (${count} loaded)` : 'Add Photos (select multiple)'}</span>
-        </button>
       </div>
     );
   }

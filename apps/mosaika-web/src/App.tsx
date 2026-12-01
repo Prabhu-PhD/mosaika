@@ -3,6 +3,7 @@ import { MosaikaLogo } from '@bento/ui';
 import {
   Check,
   Download,
+  GitBranch,
   Link2,
   Moon,
   PanelLeft,
@@ -49,6 +50,7 @@ export function App() {
   );
   const [inspectorMode, setInspectorMode] = useState<InspectorDockMode>('docked');
   const [lastVisibleInspectorMode, setLastVisibleInspectorMode] = useState<'docked' | 'floating'>('docked');
+  const [connectMode, setConnectMode] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const [fitAllSignal, setFitAllSignal] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
@@ -115,6 +117,10 @@ export function App() {
       }
 
       if (isEditingText) return;
+      if (e.key === 'Escape' && connectMode) {
+        setConnectMode(false);
+        return;
+      }
       if (e.key === 'g' || e.key === 'G') {
         setShowGridOverlay((prev) => !prev);
       } else if (e.code === 'Space' && !exportOpen && !templatesOpen && !presentOpen) {
@@ -124,7 +130,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exportOpen, host, presentOpen, templatesOpen]);
+  }, [connectMode, exportOpen, host, presentOpen, templatesOpen]);
 
   // Global Ctrl+V Clipboard Image Paste into selected card (#17)
   useEffect(() => {
@@ -266,6 +272,25 @@ export function App() {
           >
             <StickyNote className="w-3.5 h-3.5 text-amber-500" />
             <span className="hidden md:inline">Sticky</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="topbar-btn-connect"
+            onClick={() => {
+              const next = !connectMode;
+              setConnectMode(next);
+              if (next) setFitAllSignal((s) => s + 1);
+            }}
+            title="Highlight board edge ports to drag and connect flows"
+            className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            style={{
+              backgroundColor: connectMode ? '#0EA5E9' : well,
+              color: connectMode ? '#FFFFFF' : fg,
+            }}
+          >
+            <GitBranch className="w-3.5 h-3.5" style={{ color: connectMode ? '#FFFFFF' : '#0EA5E9' }} />
+            <span className="hidden md:inline">Connect</span>
           </button>
         </div>
 
@@ -453,7 +478,6 @@ export function App() {
           host={host}
           snapshot={snapshot}
           isDarkTheme={isDark}
-          onToggleOpen={() => setArtboardsOpen((v) => !v)}
           onFocusBoard={() => setFocusSignal((s) => s + 1)}
           onToast={showToast}
         />
@@ -467,6 +491,8 @@ export function App() {
           focusSignal={focusSignal}
           fitAllSignal={fitAllSignal}
           rightOffsetPx={inspectorMode === 'floating' ? 320 : 16}
+          connectMode={connectMode}
+          onExitConnectMode={() => setConnectMode(false)}
           onSelectCards={(ids) => host.selectCards(ids)}
           onUpdateCardText={(cardId, text) => host.updateCardText(cardId, text)}
           onSetCardImage={(cardId, dataUrl) => host.setCardImageDataUrl(cardId, dataUrl, true)}
@@ -500,12 +526,6 @@ export function App() {
             onAddCard={() => {
               host.addCard();
             }}
-            onAddSlide={() => {
-              host.addBlankArtboard();
-              setArtboardsOpen(true);
-              setFocusSignal((s) => s + 1);
-              showToast(`Added Artboard ${snapshot.slides.length + 1}.`);
-            }}
           />
         </SpatialWhiteboard>
 
@@ -518,7 +538,7 @@ export function App() {
             if (next !== 'hidden') setLastVisibleInspectorMode(next);
             setInspectorMode(next);
           }}
-          onOpenLibrary={() => openTemplates('layouts')}
+          onOpenExportVideo={() => setExportOpen(true)}
           onToast={showToast}
         />
 

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Copy, PanelLeftClose, Plus, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Copy, FolderOpen, Plus, Save, Trash2 } from 'lucide-react';
+import { triggerFileDownload } from '../exporters.js';
 import type { StudioSlideSummary, StudioSnapshot, WebStudioHost } from '../studioHost.js';
 
 export interface ArtboardsPanelProps {
@@ -7,7 +8,6 @@ export interface ArtboardsPanelProps {
   host: WebStudioHost;
   snapshot: StudioSnapshot;
   isDarkTheme: boolean;
-  onToggleOpen: () => void;
   onFocusBoard?: () => void;
   onToast: (message: string) => void;
 }
@@ -107,10 +107,10 @@ export function ArtboardsPanel({
   host,
   snapshot,
   isDarkTheme,
-  onToggleOpen,
   onFocusBoard,
   onToast,
 }: ArtboardsPanelProps) {
+  const openFileRef = useRef<HTMLInputElement | null>(null);
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
   const [renamingIdx, setRenamingIdx] = useState<number | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -143,7 +143,7 @@ export function ArtboardsPanel({
         color: fg,
       }}
     >
-      {/* Header */}
+      {/* Header (single clean count badge — Top Bar "Boards" button toggles visibility) */}
       <div
         className="px-3.5 py-3 flex items-center justify-between shrink-0"
         style={{ borderBottom: `1px solid ${border}` }}
@@ -159,16 +159,56 @@ export function ArtboardsPanel({
             {snapshot.slides.length}
           </span>
         </div>
-        <button
-          type="button"
-          data-testid="btn-collapse-artboards"
-          onClick={onToggleOpen}
-          title="Hide Artboards panel"
-          className="w-7 h-7 rounded-md inline-flex items-center justify-center cursor-pointer hover:opacity-75"
-          style={{ color: muted }}
-        >
-          <PanelLeftClose className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <input
+            ref={openFileRef}
+            type="file"
+            accept=".mosaika,.json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              const reader = new FileReader();
+              reader.onload = () => {
+                if (typeof reader.result === 'string' && host.importWorkspaceJson(reader.result)) {
+                  onFocusBoard?.();
+                  onToast(`Opened "${file.name}".`);
+                } else {
+                  onToast('Could not read that .mosaika workspace file.');
+                }
+              };
+              reader.readAsText(file);
+            }}
+          />
+          <button
+            type="button"
+            data-testid="btn-save-workspace"
+            onClick={() => {
+              const json = host.exportWorkspaceJson();
+              triggerFileDownload(
+                new Blob([json], { type: 'application/json;charset=utf-8' }),
+                'mosaika-workspace.mosaika'
+              );
+              onToast('Saved mosaika-workspace.mosaika file.');
+            }}
+            title="Save entire workspace (.mosaika)"
+            className="w-7 h-7 rounded-md inline-flex items-center justify-center cursor-pointer hover:opacity-75"
+            style={{ backgroundColor: well, color: fg }}
+          >
+            <Save className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            data-testid="btn-open-workspace"
+            onClick={() => openFileRef.current?.click()}
+            title="Open a .mosaika workspace file"
+            className="w-7 h-7 rounded-md inline-flex items-center justify-center cursor-pointer hover:opacity-75"
+            style={{ backgroundColor: well, color: fg }}
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Artboard List */}

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRightCircle,
-  Copy,
-  Download,
   GripHorizontal,
   LayoutGrid,
   Maximize2,
@@ -34,6 +32,8 @@ export interface SpatialWhiteboardProps {
   focusSignal: number;
   fitAllSignal?: number;
   rightOffsetPx?: number;
+  connectMode?: boolean;
+  onExitConnectMode?: () => void;
   onSelectCards: (ids: string[]) => void;
   onUpdateCardText: (cardId: string, text: string) => void;
   onSetCardImage: (cardId: string, dataUrl: string) => void;
@@ -236,6 +236,8 @@ export function SpatialWhiteboard({
   focusSignal,
   fitAllSignal = 0,
   rightOffsetPx = 16,
+  connectMode = false,
+  onExitConnectMode,
   onSelectCards,
   onUpdateCardText,
   onSetCardImage,
@@ -1024,27 +1026,9 @@ export function SpatialWhiteboard({
                   </span>
                 </div>
 
-                {/* Right: Active Board Quick Actions (+ Add card, + Adapt Size, Duplicate, Export) */}
+                {/* Right: Active Board Adaptive Clone (single focused action — Add Card lives in Dock, Export in Top Bar, Duplicate in Left Panel) */}
                 {isActive && (
                   <div className="flex items-center gap-1.5 shrink-0 relative">
-                    {snapshot.cards.length > 0 && snapshot.cards.length < 12 && (
-                      <button
-                        type="button"
-                        data-testid="header-btn-add-card"
-                        onClick={onAddCard}
-                        className="h-6 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer hover:opacity-85"
-                        style={{
-                          backgroundColor: isDarkTheme
-                            ? 'rgba(255,255,255,0.10)'
-                            : 'rgba(15,23,42,0.07)',
-                          color: uiFg,
-                        }}
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>Add card</span>
-                      </button>
-                    )}
-
                     {/* Idea #2: 1-Click "+ Adapt Size" Sibling Board */}
                     <button
                       type="button"
@@ -1104,26 +1088,6 @@ export function SpatialWhiteboard({
                         ))}
                       </div>
                     )}
-
-                    <button
-                      type="button"
-                      title="Duplicate this artboard"
-                      onClick={() => {
-                        host.duplicateSlide(idx);
-                        onToast('Duplicated artboard.');
-                      }}
-                      className="w-6 h-6 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
-                    >
-                      <Copy className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Export this artboard"
-                      onClick={onExportArtboard}
-                      className="w-6 h-6 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
-                    >
-                      <Download className="w-3 h-3" />
-                    </button>
                   </div>
                 )}
               </div>
@@ -1221,9 +1185,9 @@ export function SpatialWhiteboard({
                         hoverTargetId: null,
                       });
                     }}
-                    className={`absolute z-30 w-4 h-4 rounded-full bg-white border-2 border-sky-500 shadow-md cursor-crosshair transition-opacity hover:scale-125 ${
-                      connectingDraft
-                        ? 'opacity-100'
+                    className={`absolute z-30 w-4 h-4 rounded-full bg-white border-2 border-sky-500 shadow-md cursor-crosshair transition-all hover:scale-125 ${
+                      connectingDraft || connectMode
+                        ? 'opacity-100 ring-4 ring-sky-400/35'
                         : 'opacity-0 group-hover/node:opacity-100'
                     }`}
                     style={posStyle}
@@ -1797,6 +1761,30 @@ export function SpatialWhiteboard({
           </>
         )}
       </div>
+
+      {/* Connect Mode Floating Hint Pill */}
+      {connectMode && (
+        <div
+          data-testid="connect-mode-banner"
+          className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 pl-3.5 pr-1.5 py-1.5 rounded-full shadow-lg text-[11.5px] font-medium"
+          style={{
+            backgroundColor: '#0EA5E9',
+            color: '#FFFFFF',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+          <span>Connect Mode · Drag from any glowing dot to link boards</span>
+          <button
+            type="button"
+            data-testid="btn-exit-connect-mode"
+            onClick={() => onExitConnectMode?.()}
+            className="h-6 px-2.5 rounded-full text-[11px] font-semibold bg-white/20 hover:bg-white/30 cursor-pointer"
+          >
+            Done
+          </button>
+        </div>
+      )}
 
       {/* Floating Bottom Dock Slot */}
       {children}

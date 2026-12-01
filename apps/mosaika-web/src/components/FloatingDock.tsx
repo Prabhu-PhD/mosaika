@@ -5,7 +5,6 @@ import {
   FlipHorizontal2,
   FlipVertical2,
   Grid3X3,
-  Layers,
   Monitor,
   Plus,
   Shuffle,
@@ -22,7 +21,6 @@ export interface FloatingDockProps {
   onToggleGrid: () => void;
   onSetPreviewMode: (mode: 'desktop' | 'mobile') => void;
   onAddCard: () => void;
-  onAddSlide: () => void;
 }
 
 export function FloatingDock({
@@ -34,7 +32,6 @@ export function FloatingDock({
   onToggleGrid,
   onSetPreviewMode,
   onAddCard,
-  onAddSlide,
 }: FloatingDockProps) {
   const doc = snapshot.activeDoc;
   if (!doc || snapshot.cards.length === 0) return null;
@@ -201,18 +198,6 @@ export function FloatingDock({
           <Smartphone className="w-3.5 h-3.5" />
         </button>
       </div>
-
-      {/* Quick Add New Artboard */}
-      <button
-        type="button"
-        data-testid="dock-add-slide"
-        onClick={onAddSlide}
-        title="Add another artboard to your workspace"
-        className="h-8 px-2.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10"
-      >
-        <Layers className="w-3.5 h-3.5 shrink-0" />
-        <span className="hidden sm:inline">+ Board</span>
-      </button>
     </div>
   );
 }
