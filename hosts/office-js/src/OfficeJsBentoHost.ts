@@ -211,9 +211,9 @@ export class OfficeJsBentoHost implements IBentoHost {
       }
 
       const selectedShapes = context.presentation.getSelectedShapes();
-      selectedShapes.load(
-        'items/id,items/left,items/top,items/width,items/height,items/tags/items,items/fill/type,items/textFrame/textRange/text'
-      );
+      // Load ONLY universally supported base geometry + tags first so freshly drawn
+      // rectangles, pictures, lines, or PowerPointApi 1.4 shapes never throw on load.
+      selectedShapes.load('items/id,items/left,items/top,items/width,items/height,items/tags/items');
       slide.shapes.load('items/id,items/left,items/top,items/width,items/height,items/tags/items');
       await context.sync();
 
@@ -288,6 +288,16 @@ export class OfficeJsBentoHost implements IBentoHost {
             }
           : undefined;
 
+      // Best-effort load of fill/text metadata only when 2+ shapes are selected (Mosaika-fy)
+      if (selItems.length >= 2) {
+        try {
+          selectedShapes.load('items/fill/type,items/textFrame/textRange/text');
+          await context.sync();
+        } catch {
+          // Non-text or legacy shapes may not expose textFrame/fill; proceed with geometry only
+        }
+      }
+
       const multiExisting =
         selItems.length >= 2
           ? selItems.map((sh) => ({
@@ -325,9 +335,7 @@ export class OfficeJsBentoHost implements IBentoHost {
         throw new Error('No active PowerPoint slide found.');
       }
 
-      slide.shapes.load(
-        'items/id,items/name,items/left,items/top,items/width,items/height,items/tags/items,items/fill/type,items/textFrame/textRange/text'
-      );
+      slide.shapes.load('items/id,items/name,items/left,items/top,items/width,items/height,items/tags/items');
 
       let selectedShapes = null;
       if (diff.deletePlaceholderSelection) {
@@ -336,6 +344,16 @@ export class OfficeJsBentoHost implements IBentoHost {
       }
 
       await context.sync();
+
+      // Best-effort load of fill/text only when retiring cards (avoids throwing on pictures/lines/icons)
+      if (diff.retireSlotIds.length > 0) {
+        try {
+          slide.shapes.load('items/fill/type,items/textFrame/textRange/text');
+          await context.sync();
+        } catch {
+          // Proceed safely if slide contains non-text shapes
+        }
+      }
 
       if (diff.deletePlaceholderSelection && selectedShapes) {
         for (const sh of selectedShapes.items ?? []) {

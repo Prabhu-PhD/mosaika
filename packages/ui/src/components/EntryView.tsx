@@ -15,12 +15,14 @@ export interface EntryViewProps {
   selection: SelectionContext | null;
   selectedIntent: LayoutIntent;
   supportsMosaikafy: boolean;
+  supportsSelectionEvents: boolean;
   savedBlueprints: readonly SavedBentoBlueprint[];
   isBusy: boolean;
   onSelectIntent: (intent: LayoutIntent) => void;
-  onCreateInSelected: () => void;
+  onCreateInSelected: (intentOverride?: LayoutIntent) => void;
+  onSmartCreate: (intentOverride?: LayoutIntent) => void;
   onMosaikafySelected: () => void;
-  onAutoFitSlide: () => void;
+  onAutoFitSlide: (intentOverride?: LayoutIntent) => void;
   onBuildFromNotes: (rawNotes: string) => void;
   onInsertTemplate: (template: BentoTemplate) => void;
   onInsertSavedBlueprint: (blueprint: SavedBentoBlueprint) => void;
@@ -31,10 +33,12 @@ export function EntryView({
   selection,
   selectedIntent,
   supportsMosaikafy,
+  supportsSelectionEvents,
   savedBlueprints,
   isBusy,
   onSelectIntent,
   onCreateInSelected,
+  onSmartCreate,
   onMosaikafySelected,
   onAutoFitSlide,
   onBuildFromNotes,
@@ -65,7 +69,7 @@ export function EntryView({
 
   const dimsLabel =
     hasSingleShape && selection?.selectedShapeBounds
-      ? `Selected · ${Math.round(selection.selectedShapeBounds.width)} × ${Math.round(selection.selectedShapeBounds.height)}pt`
+      ? `Rectangle · ${Math.round(selection.selectedShapeBounds.width)} × ${Math.round(selection.selectedShapeBounds.height)}pt`
       : canMosaikafy && selection
         ? `${selection.selectedShapeCount} shapes · Ready to Mosaika-fy`
         : `Slide · ${Math.round(autoRect.width)} × ${Math.round(autoRect.height)}pt`;
@@ -76,11 +80,15 @@ export function EntryView({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bento-bg)]">
       {/* Pinned Target Pill + Calm 3-Tab Switcher (Layouts | Notes | Library) */}
       <div className="shrink-0 space-y-2 border-b border-[var(--bento-border)] bg-[var(--bento-bg)] px-3.5 py-2.5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-medium text-[var(--bento-fg-muted)]">Target</span>
           <span
             data-testid="selection-dims"
-            className="rounded-full bg-[var(--bento-well)] px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--bento-fg)]"
+            className={`truncate rounded-full px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums ${
+              hasSingleShape
+                ? 'bg-[var(--bento-fg)] text-[var(--bento-accent-fg)]'
+                : 'bg-[var(--bento-well)] text-[var(--bento-fg)]'
+            }`}
           >
             {dimsLabel}
           </span>
@@ -212,9 +220,23 @@ export function EntryView({
                 <span className="text-[11.5px] font-medium text-[var(--bento-fg-muted)]">
                   Choose a layout mood
                 </span>
+                <span className="text-[10px] text-[var(--bento-fg-muted)]">
+                  Double-click to insert
+                </span>
               </div>
 
-              <IntentGrid value={selectedIntent} variant="gallery" onChange={onSelectIntent} />
+              <IntentGrid
+                value={selectedIntent}
+                variant="gallery"
+                onChange={onSelectIntent}
+                onDoubleClickIntent={(intent) => {
+                  if (hasSingleShape) {
+                    onCreateInSelected(intent);
+                  } else {
+                    onSmartCreate(intent);
+                  }
+                }}
+              />
 
               <p className="pt-0.5 text-[11px] leading-snug text-[var(--bento-fg-muted)]">
                 {intentDef.description}
@@ -239,16 +261,16 @@ export function EntryView({
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={onCreateInSelected}
+                  onClick={() => onCreateInSelected()}
                   data-testid="btn-create-bento"
                   className="flex h-[36px] w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  Fit {intentDef.label} to Selection
+                  Insert {intentDef.label} in Rectangle
                 </button>
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={onAutoFitSlide}
+                  onClick={() => onAutoFitSlide()}
                   data-testid="btn-autofit-slide"
                   className="flex h-[32px] w-full cursor-pointer items-center justify-center rounded-xl border border-[var(--bento-border)] bg-[var(--bento-well)] px-3 text-[11.5px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-hover)] disabled:opacity-40"
                 >
@@ -256,15 +278,22 @@ export function EntryView({
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={onAutoFitSlide}
-                data-testid="btn-create-bento"
-                className="flex h-[36px] w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Create {intentDef.label} Slide
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onSmartCreate()}
+                  data-testid="btn-create-bento"
+                  className="flex h-[36px] w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Insert {intentDef.label} Layout
+                </button>
+                {!supportsSelectionEvents && (
+                  <p className="text-center text-[10px] leading-tight text-[var(--bento-fg-muted)]">
+                    Fits your selected rectangle automatically, or fills the slide
+                  </p>
+                )}
+              </>
             )}
           </footer>
         </>

@@ -152,10 +152,16 @@ function IntentGlyph({
 export interface IntentGridProps {
   value: LayoutIntent;
   onChange: (intent: LayoutIntent) => void;
+  onDoubleClickIntent?: (intent: LayoutIntent) => void;
   variant?: 'gallery' | 'compact';
 }
 
-export function IntentGrid({ value, onChange, variant = 'compact' }: IntentGridProps) {
+export function IntentGrid({
+  value,
+  onChange,
+  onDoubleClickIntent,
+  variant = 'compact',
+}: IntentGridProps) {
   if (variant === 'gallery') {
     return (
       <div
@@ -173,8 +179,12 @@ export function IntentGrid({ value, onChange, variant = 'compact' }: IntentGridP
               role="radio"
               aria-checked={active}
               data-testid={`intent-option-${item.id}`}
-              title={item.description}
+              title={`${item.description} (Double-click to insert)`}
               onClick={() => onChange(item.id)}
+              onDoubleClick={() => {
+                onChange(item.id);
+                onDoubleClickIntent?.(item.id);
+              }}
               className={`flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border bg-[var(--bento-bg)] p-2 text-left transition-all ${
                 active
                   ? 'border-[var(--bento-fg)] ring-1 ring-[var(--bento-fg)] shadow-xs'

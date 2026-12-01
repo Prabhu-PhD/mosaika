@@ -130,6 +130,8 @@ export function BentoTaskPane({
   const docStateRef = useRef<BentoDocumentState | null>(null);
   const survivingSlotsRef = useRef<string[]>([]);
   const preDragSnapshotRef = useRef<BentoDocumentState | null>(null);
+  const lastPassiveSyncMsRef = useRef(0);
+  const isSyncingRef = useRef(false);
 
   useEffect(() => {
     docStateRef.current = docState;
@@ -160,46 +162,73 @@ export function BentoTaskPane({
     []
   );
 
-  const syncFromHost = useCallback(async () => {
-    setIsSyncing(true);
-    try {
-      const [caps, ctx] = await Promise.all([
-        host.getCapabilities(),
-        host.getSelectionContext(),
-      ]);
-      setCapabilities(caps);
-      setSelection(ctx);
-
-      if (ctx.hasDuplicateSlotConflict) {
-        showNotice('warning', BENTO_ERROR_MESSAGES.DUPLICATE_SLOT_CONFLICT);
-      }
-
-      if (ctx.activeBentoId && ctx.hydratedStateJson) {
-        const hydrated = hydrateStateFromJson(ctx.hydratedStateJson);
-        if (hydrated) {
-          const switchedBento = docStateRef.current?.bentoId !== hydrated.bentoId;
-          setDocState(hydrated);
-          setSurvivingSlots(ctx.survivingSlotIds);
-          setSelectedSlots(ctx.selectedSlotIds);
-          if (switchedBento) {
-            setUndoHistory(createEmptyUndoHistory());
-            setSeedHistory(createSeedHistory(hydrated.params.seed));
-          }
+  const syncFromHost = useCallback(
+    async (options?: { passive?: boolean }) => {
+      const passive = Boolean(options?.passive);
+      if (passive) {
+        const now = Date.now();
+        if (isSyncingRef.current || preDragSnapshotRef.current || now - lastPassiveSyncMsRef.current < 700) {
           return;
         }
+        lastPassiveSyncMsRef.current = now;
       }
 
-      // No active bento selected
-      setDocState(null);
-      setSurvivingSlots([]);
-      setSelectedSlots([]);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to sync with host.';
-      showNotice('error', msg);
-    } finally {
-      setIsSyncing(false);
-    }
-  }, [host, showNotice]);
+      isSyncingRef.current = true;
+      if (!passive) {
+        setIsSyncing(true);
+      }
+      try {
+        const [caps, ctx] = await Promise.all([
+          host.getCapabilities(),
+          host.getSelectionContext(),
+        ]);
+        setCapabilities(caps);
+        setSelection(ctx);
+
+        if (ctx.hasDuplicateSlotConflict) {
+          showNotice('warning', BENTO_ERROR_MESSAGES.DUPLICATE_SLOT_CONFLICT);
+        }
+
+        if (ctx.activeBentoId && ctx.hydratedStateJson) {
+          const hydrated = hydrateStateFromJson(ctx.hydratedStateJson);
+          if (hydrated) {
+            const switchedBento = docStateRef.current?.bentoId !== hydrated.bentoId;
+            setDocState(hydrated);
+            setSurvivingSlots(ctx.survivingSlotIds);
+            setSelectedSlots(ctx.selectedSlotIds);
+            if (switchedBento) {
+              setUndoHistory(createEmptyUndoHistory());
+              setSeedHistory(createSeedHistory(hydrated.params.seed));
+            }
+            return;
+          }
+        }
+
+        // In passive Office.js auto-sync, keep editing the current Bento if nothing new is selected
+        // (PowerPoint does not auto-select freshly created Bento shapes), but switch immediately to
+        // EntryView whenever the user draws/selects a new placeholder rectangle or multiple shapes.
+        if (passive && docStateRef.current && ctx.selectedShapeCount === 0) {
+          return;
+        }
+
+        // No active bento selected
+        setDocState(null);
+        setSurvivingSlots([]);
+        setSelectedSlots([]);
+      } catch (err) {
+        if (!passive) {
+          const msg = err instanceof Error ? err.message : 'Unable to sync with host.';
+          showNotice('error', msg);
+        }
+      } finally {
+        isSyncingRef.current = false;
+        if (!passive) {
+          setIsSyncing(false);
+        }
+      }
+    },
+    [host, showNotice]
+  );
 
   // Boot + re-sync whenever host or capabilitiesRevision changes
   useEffect(() => {
@@ -216,6 +245,27 @@ export function BentoTaskPane({
     });
     return unsubscribe;
   }, [capabilities.supportsSelectionEvents, host, syncFromHost]);
+
+  // For Office.js (no native selection events), auto-sync selection when the user returns focus to the task pane
+  useEffect(() => {
+    if (capabilities.supportsSelectionEvents) {
+      return;
+    }
+    const handleFocus = () => {
+      void syncFromHost({ passive: true });
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromHost({ passive: true });
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [capabilities.supportsSelectionEvents, syncFromHost]);
 
   const missingSlotIds = useMemo(() => {
     if (!docState) {
@@ -273,18 +323,26 @@ export function BentoTaskPane({
     [capabilities.supportsShadows, host, showNotice, theme]
   );
 
-  // Entry actions
-  const handleCreateInSelected = () => {
-    if (!selection || selection.selectedShapeCount === 0 || !selection.selectedShapeBounds) {
-      if (selection && selection.selectedShapeCount > 1) {
-        showNotice('warning', BENTO_ERROR_MESSAGES.MULTI_SHAPE_SELECTED);
-      } else {
-        showNotice('warning', BENTO_ERROR_MESSAGES.NO_SHAPE_SELECTED);
-      }
-      return;
+  // Resolve latest host selection (crucial on Office.js where drawing a rectangle does not fire events)
+  const resolveFreshSelection = async (): Promise<SelectionContext | null> => {
+    if (capabilities.supportsSelectionEvents) {
+      return selection;
     }
+    try {
+      const fresh = await host.getSelectionContext();
+      setSelection(fresh);
+      return fresh;
+    } catch {
+      return selection;
+    }
+  };
 
-    const created = createIntentBentoDocument(selection.selectedShapeBounds, selectedEntryIntent);
+  const commitNewIntentDocument = (
+    targetRect: { left: number; top: number; width: number; height: number },
+    intent: LayoutIntent,
+    deletePlaceholderSelection: boolean
+  ) => {
+    const created = createIntentBentoDocument(targetRect, intent);
     if (!created.ok) {
       showNotice('error', created.message);
       return;
@@ -302,42 +360,68 @@ export function BentoTaskPane({
 
     void queueRef.current.enqueue(() =>
       commitStateToHost(null, nextState, {
-        deletePlaceholderSelection: true,
+        deletePlaceholderSelection,
         commitUndoEntry: true,
         applyStyle: true,
       })
     );
   };
 
-  const handleAutoFitSlide = () => {
+  // Entry actions
+  const handleCreateInSelected = (intentOverride?: LayoutIntent) => {
+    const intent = intentOverride ?? selectedEntryIntent;
+    void (async () => {
+      const ctx = await resolveFreshSelection();
+      if (!ctx || ctx.selectedShapeCount === 0 || !ctx.selectedShapeBounds) {
+        if (ctx && ctx.selectedShapeCount > 1) {
+          showNotice('warning', BENTO_ERROR_MESSAGES.MULTI_SHAPE_SELECTED);
+        } else {
+          showNotice('warning', BENTO_ERROR_MESSAGES.NO_SHAPE_SELECTED);
+        }
+        return;
+      }
+      commitNewIntentDocument(ctx.selectedShapeBounds, intent, true);
+    })();
+  };
+
+  // Smart primary create: fits selected rectangle if one is selected on the slide, otherwise fills slide
+  const handleSmartCreate = (intentOverride?: LayoutIntent) => {
+    const intent = intentOverride ?? selectedEntryIntent;
+    void (async () => {
+      const ctx = await resolveFreshSelection();
+      if (ctx && ctx.selectedShapeCount === 1 && ctx.selectedShapeBounds && !ctx.activeBentoId) {
+        commitNewIntentDocument(ctx.selectedShapeBounds, intent, true);
+        return;
+      }
+      const slideBounds = ctx?.slideBounds ?? { left: 0, top: 0, width: 960, height: 540 };
+      const autoRect = computeAutoFitRect(slideBounds);
+      commitNewIntentDocument(autoRect, intent, false);
+    })();
+  };
+
+  const handleAutoFitSlide = (intentOverride?: LayoutIntent) => {
+    const intent = intentOverride ?? selectedEntryIntent;
     const slideBounds = selection?.slideBounds ?? { left: 0, top: 0, width: 960, height: 540 };
     const autoRect = computeAutoFitRect(slideBounds);
-    const created = createIntentBentoDocument(autoRect, selectedEntryIntent);
-    if (!created.ok) {
-      showNotice('error', created.message);
-      return;
-    }
-    if (created.warning) {
-      showNotice('warning', BENTO_ERROR_MESSAGES[created.warning]);
-    }
-
-    const nextState = created.value;
-    setDocState(nextState);
-    setUndoHistory(createEmptyUndoHistory());
-    setSeedHistory(createSeedHistory(nextState.params.seed));
-    setSelectedSlots([]);
-    survivingSlotsRef.current = [];
-
-    void queueRef.current.enqueue(() =>
-      commitStateToHost(null, nextState, {
-        deletePlaceholderSelection: false,
-        commitUndoEntry: true,
-        applyStyle: true,
-      })
-    );
+    commitNewIntentDocument(autoRect, intent, false);
   };
 
-  // Paste Notes -> Auto-Bento Slide directly into PowerPoint
+  const handleStartNewLayout = () => {
+    setIsLibraryBrowserOpen(false);
+    setDocState(null);
+    setSurvivingSlots([]);
+    setSelectedSlots([]);
+    void (async () => {
+      try {
+        const fresh = await host.getSelectionContext();
+        setSelection(fresh);
+      } catch {
+        // Keep current selection snapshot
+      }
+    })();
+  };
+
+  // Paste Notes -> Auto-Bento Slide directly into PowerPoint (fits selected rectangle if one is selected)
   const handleBuildFromNotes = (rawNotes: string) => {
     const plan = parseSlideNotes(rawNotes);
     if (plan.cards.length === 0) {
@@ -345,46 +429,57 @@ export function BentoTaskPane({
       return;
     }
 
-    const slideBounds = selection?.slideBounds ?? { left: 0, top: 0, width: 960, height: 540 };
-    const autoRect = computeAutoFitRect(slideBounds);
-    const count = Math.max(2, Math.min(8, plan.cards.length));
-    const created = createIntentBentoDocument(autoRect, plan.intent, { count });
-    if (!created.ok) {
-      showNotice('error', created.message);
-      return;
-    }
+    void (async () => {
+      const ctx = await resolveFreshSelection();
+      const hasSingleShape =
+        ctx !== null &&
+        ctx.selectedShapeCount === 1 &&
+        ctx.selectedShapeBounds !== undefined &&
+        !ctx.activeBentoId;
 
-    const nextState = created.value;
-    const specs = buildCellRenderSpecs(nextState, {
-      supportsCustomGeometry: capabilities.supportsCustomGeometry,
-    });
-    const heroSpecs = specs.filter((s) => s.role === 'hero');
-    const stdSpecs = specs.filter((s) => s.role !== 'hero');
-    const orderedSpecs = [...heroSpecs, ...stdSpecs];
-    const textBySlot: Record<string, string> = {};
-    orderedSpecs.forEach((spec, idx) => {
-      const card = plan.cards[idx];
-      if (card) textBySlot[spec.slotId] = card.fullText;
-    });
-
-    setDocState(nextState);
-    setNoteTextsBySlot(textBySlot);
-    setUndoHistory(createEmptyUndoHistory());
-    setSeedHistory(createSeedHistory(nextState.params.seed));
-    setSelectedSlots([]);
-    survivingSlotsRef.current = [];
-
-    void queueRef.current.enqueue(async () => {
-      await commitStateToHost(null, nextState, {
-        deletePlaceholderSelection: false,
-        commitUndoEntry: true,
-        applyStyle: true,
-      });
-      if (host.setCardTexts) {
-        await host.setCardTexts(nextState.bentoId, textBySlot);
+      const slideBounds = ctx?.slideBounds ?? { left: 0, top: 0, width: 960, height: 540 };
+      const targetRect = hasSingleShape
+        ? ctx.selectedShapeBounds!
+        : computeAutoFitRect(slideBounds);
+      const count = Math.max(2, Math.min(8, plan.cards.length));
+      const created = createIntentBentoDocument(targetRect, plan.intent, { count });
+      if (!created.ok) {
+        showNotice('error', created.message);
+        return;
       }
-      showNotice('success', `Built ${plan.cards.length}-card Bento slide from your notes.`);
-    });
+
+      const nextState = created.value;
+      const specs = buildCellRenderSpecs(nextState, {
+        supportsCustomGeometry: capabilities.supportsCustomGeometry,
+      });
+      const heroSpecs = specs.filter((s) => s.role === 'hero');
+      const stdSpecs = specs.filter((s) => s.role !== 'hero');
+      const orderedSpecs = [...heroSpecs, ...stdSpecs];
+      const textBySlot: Record<string, string> = {};
+      orderedSpecs.forEach((spec, idx) => {
+        const card = plan.cards[idx];
+        if (card) textBySlot[spec.slotId] = card.fullText;
+      });
+
+      setDocState(nextState);
+      setNoteTextsBySlot(textBySlot);
+      setUndoHistory(createEmptyUndoHistory());
+      setSeedHistory(createSeedHistory(nextState.params.seed));
+      setSelectedSlots([]);
+      survivingSlotsRef.current = [];
+
+      void queueRef.current.enqueue(async () => {
+        await commitStateToHost(null, nextState, {
+          deletePlaceholderSelection: hasSingleShape,
+          commitUndoEntry: true,
+          applyStyle: true,
+        });
+        if (host.setCardTexts) {
+          await host.setCardTexts(nextState.bentoId, textBySlot);
+        }
+        showNotice('success', `Built ${plan.cards.length}-card Bento slide from your notes.`);
+      });
+    })();
   };
 
   const handleApplyBrandAccent = (accentHex: string, textOnAccentHex: string) => {
@@ -484,30 +579,34 @@ export function BentoTaskPane({
   };
 
   const handleInsertSavedBlueprint = (blueprint: SavedBentoBlueprint) => {
-    const hasSingleShape =
-      selection !== null &&
-      selection.selectedShapeCount === 1 &&
-      selection.selectedShapeBounds !== undefined;
+    void (async () => {
+      const ctx = await resolveFreshSelection();
+      const hasSingleShape =
+        ctx !== null &&
+        ctx.selectedShapeCount === 1 &&
+        ctx.selectedShapeBounds !== undefined &&
+        !ctx.activeBentoId;
 
-    const slideBounds = selection?.slideBounds ?? { left: 0, top: 0, width: 960, height: 540 };
-    const targetRect = hasSingleShape
-      ? selection.selectedShapeBounds!
-      : computeAutoFitRect(slideBounds);
+      const slideBounds = ctx?.slideBounds ?? { left: 0, top: 0, width: 960, height: 540 };
+      const targetRect = hasSingleShape
+        ? ctx.selectedShapeBounds!
+        : computeAutoFitRect(slideBounds);
 
-    const nextState = instantiateSavedBlueprint(blueprint, targetRect, null);
-    setDocState(nextState);
-    setUndoHistory(createEmptyUndoHistory());
-    setSeedHistory(createSeedHistory(nextState.params.seed));
-    setSelectedSlots([]);
-    survivingSlotsRef.current = [];
+      const nextState = instantiateSavedBlueprint(blueprint, targetRect, null);
+      setDocState(nextState);
+      setUndoHistory(createEmptyUndoHistory());
+      setSeedHistory(createSeedHistory(nextState.params.seed));
+      setSelectedSlots([]);
+      survivingSlotsRef.current = [];
 
-    void queueRef.current.enqueue(() =>
-      commitStateToHost(null, nextState, {
-        deletePlaceholderSelection: hasSingleShape,
-        commitUndoEntry: true,
-        applyStyle: true,
-      })
-    );
+      void queueRef.current.enqueue(() =>
+        commitStateToHost(null, nextState, {
+          deletePlaceholderSelection: hasSingleShape,
+          commitUndoEntry: true,
+          applyStyle: true,
+        })
+      );
+    })();
   };
 
   const handleApplySavedBlueprint = (blueprint: SavedBentoBlueprint) => {
@@ -549,47 +648,51 @@ export function BentoTaskPane({
     });
   };
 
-  // 1-click Library insertion from Entry (uses selected bounding shape if present, else Auto-Fits slide)
+  // 1-click Library insertion from Entry (checks live selection so drawn rectangles are always honored)
   const handleInsertTemplate = (template: BentoTemplate) => {
-    const hasSingleShape =
-      selection !== null &&
-      selection.selectedShapeCount === 1 &&
-      selection.selectedShapeBounds !== undefined;
+    void (async () => {
+      const ctx = await resolveFreshSelection();
+      const hasSingleShape =
+        ctx !== null &&
+        ctx.selectedShapeCount === 1 &&
+        ctx.selectedShapeBounds !== undefined &&
+        !ctx.activeBentoId;
 
-    const slideBounds = selection?.slideBounds ?? { left: 0, top: 0, width: 960, height: 540 };
-    const targetRect = hasSingleShape
-      ? selection.selectedShapeBounds!
-      : computeAutoFitRect(slideBounds);
+      const slideBounds = ctx?.slideBounds ?? { left: 0, top: 0, width: 960, height: 540 };
+      const targetRect = hasSingleShape
+        ? ctx.selectedShapeBounds!
+        : computeAutoFitRect(slideBounds);
 
-    const created = createDocumentFromTemplate(
-      targetRect,
-      template,
-      !capabilities.supportsCornerRadius ? { radiusPt: 0 } : undefined
-    );
-    if (!created.ok) {
-      showNotice('error', created.message);
-      return;
-    }
-    if (created.warning) {
-      showNotice('warning', BENTO_ERROR_MESSAGES[created.warning]);
-    }
+      const created = createDocumentFromTemplate(
+        targetRect,
+        template,
+        !capabilities.supportsCornerRadius ? { radiusPt: 0 } : undefined
+      );
+      if (!created.ok) {
+        showNotice('error', created.message);
+        return;
+      }
+      if (created.warning) {
+        showNotice('warning', BENTO_ERROR_MESSAGES[created.warning]);
+      }
 
-    const nextState = created.value;
-    setDocState(nextState);
-    setUndoHistory(createEmptyUndoHistory());
-    setSeedHistory(createSeedHistory(nextState.params.seed));
-    setSelectedSlots([]);
-    setIsLibraryBrowserOpen(false);
-    survivingSlotsRef.current = [];
+      const nextState = created.value;
+      setDocState(nextState);
+      setUndoHistory(createEmptyUndoHistory());
+      setSeedHistory(createSeedHistory(nextState.params.seed));
+      setSelectedSlots([]);
+      setIsLibraryBrowserOpen(false);
+      survivingSlotsRef.current = [];
 
-    void queueRef.current.enqueue(() =>
-      commitStateToHost(null, nextState, {
-        deletePlaceholderSelection: hasSingleShape,
-        commitUndoEntry: true,
-        applyStyle: true,
-      })
-    );
-    showNotice('success', `Inserted "${template.name}".`);
+      void queueRef.current.enqueue(() =>
+        commitStateToHost(null, nextState, {
+          deletePlaceholderSelection: hasSingleShape,
+          commitUndoEntry: true,
+          applyStyle: true,
+        })
+      );
+      showNotice('success', `Inserted "${template.name}".`);
+    })();
   };
 
   // Non-destructive Library swap while editing an active Bento (preserves text & active style)
@@ -1017,6 +1120,11 @@ export function BentoTaskPane({
     <aside
       data-bento-theme={theme}
       data-testid="bento-task-pane"
+      onPointerEnter={() => {
+        if (!capabilities.supportsSelectionEvents) {
+          void syncFromHost({ passive: true });
+        }
+      }}
       className={`bento-pane flex h-full shrink-0 flex-col overflow-x-hidden bg-[var(--bento-bg)] text-[var(--bento-fg)] ${
         fullWidth ? 'w-full min-w-0' : 'w-[320px] min-w-0 max-w-[420px]'
       }`}
@@ -1036,6 +1144,7 @@ export function BentoTaskPane({
         onUndo={handleUndo}
         onRedo={handleRedo}
         onSync={() => void syncFromHost()}
+        onNewLayout={handleStartNewLayout}
       />
 
       <ToastBanner notice={notice} onDismiss={dismissNotice} />
@@ -1046,10 +1155,12 @@ export function BentoTaskPane({
             selection={selection}
             selectedIntent={selectedEntryIntent}
             supportsMosaikafy={Boolean(capabilities.supportsMosaikafy && host.mosaikafySelection)}
+            supportsSelectionEvents={capabilities.supportsSelectionEvents}
             savedBlueprints={savedBlueprints}
             isBusy={isSyncing}
             onSelectIntent={setSelectedEntryIntent}
             onCreateInSelected={handleCreateInSelected}
+            onSmartCreate={handleSmartCreate}
             onMosaikafySelected={handleMosaikafySelected}
             onAutoFitSlide={handleAutoFitSlide}
             onBuildFromNotes={handleBuildFromNotes}
