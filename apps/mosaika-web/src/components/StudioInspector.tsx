@@ -1,14 +1,12 @@
 import { useRef, useState } from 'react';
 import type {
   CellShapeKind,
-  EntranceAnimationPreset,
   LayoutIntent,
   StylePresetId,
 } from '@bento/contract';
 import {
   CELL_SHAPE_KINDS,
   CELL_SHAPE_LABELS,
-  ENTRANCE_ANIMATION_PRESETS,
   LAYOUT_INTENTS,
   STYLE_PRESETS,
 } from '@bento/core';
@@ -18,6 +16,7 @@ import {
   ArrowDownLeft,
   ArrowUpDown,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Columns2,
   ImagePlus,
@@ -40,19 +39,27 @@ import {
   CARD_BLOCK_OPTIONS,
   CARD_PATTERN_OPTIONS,
   type CardBlockType,
+  type CardBorderStyle,
   type CardPatternKind,
+  type CardShadowDepth,
   type CardSurfaceTreatment,
+  type CardTextScale,
   type ChartVariant,
   type MockupDeviceKind,
+  type SlideshowTransition,
 } from '../cardBlocks.js';
 import { BRAND_ACCENT_SWATCHES } from '../presets.js';
 import type { StudioCard, StudioSnapshot, WebStudioHost } from '../studioHost.js';
 import {
+  AMBIENT_MOTION_OPTIONS,
   BACKDROP_OPTIONS,
   CARD_ICON_OPTIONS,
   extractBrandFromImageFile,
   FONT_PAIRINGS,
   HOVER_INTERACTION_OPTIONS,
+  MOTION_ORDER_OPTIONS,
+  MOTION_SPEED_OPTIONS,
+  MOTION_STYLE_OPTIONS,
   type CardTextAlign,
 } from '../visualCraft.js';
 import { CardIcon } from './CardIcon.js';
@@ -148,13 +155,21 @@ export function StudioInspector({
   };
 
   const handleCardPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (!file || !selectedCard) return;
-    const dataUrl = await readImageDataUrl(file);
-    if (dataUrl) {
-      host.setCardImageDataUrl(selectedCard.id, dataUrl, true);
-    }
+    if (files.length === 0 || !selectedCard) return;
+    const urls = (await Promise.all(files.map(readImageDataUrl))).filter(
+      (u): u is string => Boolean(u)
+    );
+    if (urls.length === 0) return;
+    host.addCardImages(selectedCard.id, urls, true);
+    onToast(
+      urls.length > 1
+        ? `Added ${urls.length} photos as a live slideshow.`
+        : (selectedCard.images?.length ?? 0) >= 1 || selectedCard.imageDataUrl
+          ? 'Added photo to card slideshow.'
+          : 'Added photo to card.'
+    );
   };
 
   if (dockMode === 'hidden') return null;
@@ -197,6 +212,7 @@ export function StudioInspector({
         ref={cardPhotoInputRef}
         type="file"
         accept="image/*"
+        multiple
         className="hidden"
         onChange={(e) => void handleCardPhotoUpload(e)}
       />
@@ -677,60 +693,135 @@ export function StudioInspector({
                     </div>
                   </div>
 
-                  {/* Entrance Animation */}
-                  <div className="space-y-2">
+                  {/* Motion Studio — Entrance, Speed, Order & Ambient Loop */}
+                  <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11.5px] font-medium" style={{ color: muted }}>
-                        Entrance Animation
+                        Motion Studio
                       </span>
-                      {snapshot.activeAnimation && snapshot.activeAnimation.preset !== 'none' && (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            data-testid="btn-motion-replay"
-                            onClick={() => host.applyMotionPreset(snapshot.activeAnimation!.preset)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer"
-                            style={{ backgroundColor: well, color: fg }}
-                          >
-                            <Play className="w-3 h-3" />
-                            <span>Replay</span>
-                          </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          data-testid="btn-motion-replay"
+                          onClick={() => host.replayMotion()}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer"
+                          style={{ backgroundColor: well, color: fg }}
+                        >
+                          <Play className="w-3 h-3" />
+                          <span>Replay</span>
+                        </button>
+                        {snapshot.motionSettings.style !== 'none' && (
                           <button
                             type="button"
                             data-testid="btn-motion-clear"
-                            onClick={() => host.applyMotionPreset('none')}
+                            onClick={() => host.setMotionSettings({ style: 'none', ambient: 'none' }, false)}
                             className="p-1 rounded-md cursor-pointer"
                             style={{ color: muted }}
-                            title="Clear animation"
+                            title="Turn off motion"
                           >
                             <RotateCcw className="w-3 h-3" />
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {ENTRANCE_ANIMATION_PRESETS.map((preset) => {
-                        const active = snapshot.activeAnimation?.preset === preset.id;
+                    {/* Entrance Style */}
+                    <div className="grid grid-cols-3 gap-1">
+                      {MOTION_STYLE_OPTIONS.map((opt) => {
+                        const active = snapshot.motionSettings.style === opt.id;
                         return (
                           <button
-                            key={preset.id}
+                            key={opt.id}
                             type="button"
-                            data-testid={`motion-${preset.id}`}
-                            onClick={() => host.applyMotionPreset(preset.id as EntranceAnimationPreset)}
-                            className="px-2.5 py-2 rounded-lg text-left transition-all cursor-pointer"
+                            data-testid={`motion-style-${opt.id}`}
+                            onClick={() => host.setMotionSettings({ style: opt.id }, true)}
+                            className="py-1.5 rounded-md text-[11px] font-medium transition-all cursor-pointer"
                             style={{
                               backgroundColor: active ? activeBg : well,
                               color: active ? activeFg : fg,
                             }}
                           >
-                            <div className="text-[11.5px] font-semibold">{preset.label}</div>
-                            <div className="text-[10px] font-mono opacity-70 mt-0.5">
-                              {preset.durationSec}s · +{Math.round(preset.staggerSec * 1000)}ms
-                            </div>
+                            {opt.label}
                           </button>
                         );
                       })}
+                    </div>
+
+                    {/* Speed & Sequence Order */}
+                    {snapshot.motionSettings.style !== 'none' && (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                          {MOTION_SPEED_OPTIONS.map((sp) => {
+                            const active = snapshot.motionSettings.speed === sp.id;
+                            return (
+                              <button
+                                key={sp.id}
+                                type="button"
+                                data-testid={`motion-speed-${sp.id}`}
+                                onClick={() => host.setMotionSettings({ speed: sp.id }, true)}
+                                className="py-1 rounded-md text-[10.5px] font-medium cursor-pointer"
+                                style={{
+                                  backgroundColor: active ? bg : 'transparent',
+                                  color: active ? fg : muted,
+                                  boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                                }}
+                              >
+                                {sp.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                          {MOTION_ORDER_OPTIONS.map((ord) => {
+                            const active = snapshot.motionSettings.order === ord.id;
+                            return (
+                              <button
+                                key={ord.id}
+                                type="button"
+                                data-testid={`motion-order-${ord.id}`}
+                                onClick={() => host.setMotionSettings({ order: ord.id }, true)}
+                                className="py-1 rounded-md text-[10.5px] font-medium cursor-pointer"
+                                style={{
+                                  backgroundColor: active ? bg : 'transparent',
+                                  color: active ? fg : muted,
+                                  boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                                }}
+                              >
+                                {ord.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Ambient Loop */}
+                    <div className="space-y-1">
+                      <span className="text-[11px] font-medium" style={{ color: muted }}>
+                        Ambient Loop
+                      </span>
+                      <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                        {AMBIENT_MOTION_OPTIONS.map((amb) => {
+                          const active = snapshot.motionSettings.ambient === amb.id;
+                          return (
+                            <button
+                              key={amb.id}
+                              type="button"
+                              data-testid={`motion-ambient-${amb.id}`}
+                              onClick={() => host.setMotionSettings({ ambient: amb.id }, false)}
+                              className="py-1 rounded-md text-[10.5px] font-medium cursor-pointer truncate px-1"
+                              style={{
+                                backgroundColor: active ? bg : 'transparent',
+                                color: active ? fg : muted,
+                                boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                              }}
+                            >
+                              {amb.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1018,29 +1109,326 @@ export function StudioInspector({
                 </div>
               </div>
 
-              {/* Photo Upload / Clear */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => cardPhotoInputRef.current?.click()}
-                  className="flex-1 py-2 rounded-lg text-[11.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
-                  style={{ backgroundColor: well, color: fg }}
-                >
-                  <ImagePlus className="w-3.5 h-3.5" />
-                  <span>{selectedCard.imageDataUrl ? 'Replace Photo' : 'Add Photo (or Ctrl+V)'}</span>
-                </button>
-                {selectedCard.imageDataUrl && (
-                  <button
-                    type="button"
-                    onClick={() => host.clearCardImage(selectedCard.id)}
-                    className="p-2 rounded-lg cursor-pointer text-red-500"
-                    style={{ backgroundColor: well }}
-                    title="Remove photo"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+              {/* Per-Card Custom Fill Tint, Border, Shadow & Text Scale */}
+              <div className="space-y-2.5 pt-1">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11.5px] font-medium" style={{ color: muted }}>
+                      Card Tint
+                    </span>
+                    {selectedCard.customFillHex && (
+                      <button
+                        type="button"
+                        data-testid="btn-reset-card-tint"
+                        onClick={() => host.setCardCustomStyle(selectedCard.id, { customFillHex: null })}
+                        className="text-[10.5px] font-medium cursor-pointer hover:underline"
+                        style={{ color: muted }}
+                      >
+                        Reset Auto
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      {BRAND_ACCENT_SWATCHES.map((swatch) => {
+                        const active =
+                          selectedCard.customFillHex?.toUpperCase() === swatch.hex.toUpperCase();
+                        return (
+                          <button
+                            key={swatch.hex}
+                            type="button"
+                            data-testid={`card-tint-${swatch.label.toLowerCase()}`}
+                            onClick={() =>
+                              host.setCardCustomStyle(selectedCard.id, { customFillHex: swatch.hex })
+                            }
+                            title={`Tint card ${swatch.label}`}
+                            className="w-5 h-5 rounded-full cursor-pointer transition-transform hover:scale-110"
+                            style={{
+                              backgroundColor: swatch.hex,
+                              boxShadow: active
+                                ? `0 0 0 2px ${bg}, 0 0 0 3.5px ${fg}`
+                                : 'inset 0 0 0 1px rgba(0,0,0,0.14)',
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                    <input
+                      aria-label="Custom Card Fill"
+                      type="color"
+                      value={selectedCard.customFillHex ?? selectedCard.style.fillHex ?? '#FFFFFF'}
+                      onChange={(e) =>
+                        host.setCardCustomStyle(selectedCard.id, { customFillHex: e.target.value })
+                      }
+                      className="w-5 h-5 rounded-full cursor-pointer bg-transparent border-0 p-0"
+                    />
+                  </div>
+                </div>
+
+                {/* Border Style */}
+                <div className="space-y-1">
+                  <span className="text-[11.5px] font-medium" style={{ color: muted }}>
+                    Border Style
+                  </span>
+                  <div className="grid grid-cols-5 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                    {(
+                      [
+                        ['default', 'Auto'],
+                        ['none', 'None'],
+                        ['hairline', 'Line'],
+                        ['glow', 'Glow'],
+                        ['dashed', 'Dash'],
+                      ] as ReadonlyArray<[CardBorderStyle, string]>
+                    ).map(([bStyle, label]) => {
+                      const active = (selectedCard.borderStyle ?? 'default') === bStyle;
+                      return (
+                        <button
+                          key={bStyle}
+                          type="button"
+                          data-testid={`card-border-${bStyle}`}
+                          onClick={() =>
+                            host.setCardCustomStyle(selectedCard.id, { borderStyle: bStyle })
+                          }
+                          className="py-1 rounded-md text-[10.5px] font-medium cursor-pointer"
+                          style={{
+                            backgroundColor: active ? bg : 'transparent',
+                            color: active ? fg : muted,
+                            boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                          }}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Shadow Depth + Text Scale */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-medium" style={{ color: muted }}>
+                      Shadow
+                    </span>
+                    <div className="grid grid-cols-3 gap-0.5 p-0.5 rounded-lg" style={{ backgroundColor: well }}>
+                      {(
+                        [
+                          ['flat', 'Flat'],
+                          ['soft', 'Soft'],
+                          ['floating', 'Deep'],
+                        ] as ReadonlyArray<[CardShadowDepth, string]>
+                      ).map(([sh, label]) => {
+                        const active = (selectedCard.shadowDepth ?? 'soft') === sh;
+                        return (
+                          <button
+                            key={sh}
+                            type="button"
+                            data-testid={`card-shadow-${sh}`}
+                            onClick={() =>
+                              host.setCardCustomStyle(selectedCard.id, { shadowDepth: sh })
+                            }
+                            className="py-1 rounded-md text-[10px] font-medium cursor-pointer"
+                            style={{
+                              backgroundColor: active ? bg : 'transparent',
+                              color: active ? fg : muted,
+                            }}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-medium" style={{ color: muted }}>
+                      Text Size
+                    </span>
+                    <div className="grid grid-cols-3 gap-0.5 p-0.5 rounded-lg" style={{ backgroundColor: well }}>
+                      {(
+                        [
+                          ['sm', 'S'],
+                          ['md', 'M'],
+                          ['lg', 'L'],
+                        ] as ReadonlyArray<[CardTextScale, string]>
+                      ).map(([sc, label]) => {
+                        const active = (selectedCard.textScale ?? 'md') === sc;
+                        return (
+                          <button
+                            key={sc}
+                            type="button"
+                            data-testid={`card-text-scale-${sc}`}
+                            onClick={() =>
+                              host.setCardCustomStyle(selectedCard.id, { textScale: sc })
+                            }
+                            className="py-1 rounded-md text-[10px] font-semibold cursor-pointer"
+                            style={{
+                              backgroundColor: active ? bg : 'transparent',
+                              color: active ? fg : muted,
+                            }}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* Multi-Image Gallery & Seamless Slideshow Controls */}
+              {(() => {
+                const cardImages =
+                  selectedCard.images && selectedCard.images.length > 0
+                    ? selectedCard.images
+                    : selectedCard.imageDataUrl
+                      ? [selectedCard.imageDataUrl]
+                      : [];
+                return (
+                  <div className="space-y-2 pt-1" data-testid="card-media-gallery">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="btn-card-add-photos"
+                        onClick={() => cardPhotoInputRef.current?.click()}
+                        className="flex-1 py-2 rounded-lg text-[11.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                        style={{ backgroundColor: well, color: fg }}
+                      >
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        <span>
+                          {cardImages.length > 0
+                            ? `Add Photo (${cardImages.length} in card)`
+                            : 'Add Photos (or Ctrl+V)'}
+                        </span>
+                      </button>
+                      {cardImages.length > 0 && (
+                        <button
+                          type="button"
+                          data-testid="btn-card-clear-photos"
+                          onClick={() => host.clearCardImage(selectedCard.id)}
+                          className="p-2 rounded-lg cursor-pointer text-red-500"
+                          style={{ backgroundColor: well }}
+                          title="Clear all photos"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Thumbnail Strip with Reorder & Remove */}
+                    {cardImages.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        {cardImages.map((src, idx) => (
+                          <div
+                            key={idx}
+                            className="relative group w-12 h-12 rounded-lg overflow-hidden shrink-0"
+                            style={{ border: `1px solid ${border}` }}
+                          >
+                            <img
+                              src={src}
+                              alt={`Slide ${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-0.5">
+                              {idx > 0 && (
+                                <button
+                                  type="button"
+                                  title="Move left"
+                                  onClick={() => host.reorderCardImage(selectedCard.id, idx, idx - 1)}
+                                  className="w-4 h-4 rounded bg-white/20 text-white inline-flex items-center justify-center cursor-pointer"
+                                >
+                                  <ChevronLeft className="w-3 h-3" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title="Remove photo"
+                                onClick={() => host.removeCardImage(selectedCard.id, idx)}
+                                className="w-4 h-4 rounded bg-red-500/80 text-white inline-flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                              {idx < cardImages.length - 1 && (
+                                <button
+                                  type="button"
+                                  title="Move right"
+                                  onClick={() => host.reorderCardImage(selectedCard.id, idx, idx + 1)}
+                                  className="w-4 h-4 rounded bg-white/20 text-white inline-flex items-center justify-center cursor-pointer"
+                                >
+                                  <ChevronRight className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Seamless Slideshow Transition & Speed (visible when 2+ images loaded) */}
+                    {cardImages.length >= 2 && (
+                      <div className="space-y-1.5 p-2 rounded-lg" style={{ backgroundColor: well }}>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10.5px] font-semibold" style={{ color: muted }}>
+                            Slideshow Motion
+                          </span>
+                          <span className="text-[10px] font-mono" style={{ color: muted }}>
+                            {(selectedCard.slideshowIntervalSec ?? 3.2).toFixed(1)}s
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {(
+                            [
+                              ['crossfade', 'Fade'],
+                              ['kenburns', 'Ken Burns'],
+                              ['slide', 'Slide'],
+                            ] as ReadonlyArray<[SlideshowTransition, string]>
+                          ).map(([tr, label]) => {
+                            const active = (selectedCard.slideshowTransition ?? 'crossfade') === tr;
+                            return (
+                              <button
+                                key={tr}
+                                type="button"
+                                data-testid={`slideshow-transition-${tr}`}
+                                onClick={() =>
+                                  host.setCardSlideshowSettings(selectedCard.id, { transition: tr })
+                                }
+                                className="py-1 rounded-md text-[10.5px] font-medium cursor-pointer"
+                                style={{
+                                  backgroundColor: active ? activeBg : bg,
+                                  color: active ? activeFg : fg,
+                                }}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {[2, 3.2, 5].map((sec) => {
+                            const active =
+                              Math.abs((selectedCard.slideshowIntervalSec ?? 3.2) - sec) < 0.25;
+                            return (
+                              <button
+                                key={sec}
+                                type="button"
+                                data-testid={`slideshow-speed-${sec}`}
+                                onClick={() =>
+                                  host.setCardSlideshowSettings(selectedCard.id, { intervalSec: sec })
+                                }
+                                className="py-1 rounded-md text-[10px] font-mono cursor-pointer"
+                                style={{
+                                  backgroundColor: active ? activeBg : bg,
+                                  color: active ? activeFg : muted,
+                                }}
+                              >
+                                {sec}s
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
 
             <hr style={{ borderColor: border }} />

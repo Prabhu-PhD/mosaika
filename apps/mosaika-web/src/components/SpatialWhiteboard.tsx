@@ -15,6 +15,7 @@ import {
 import { exportToSvg } from '../exporters.js';
 import type {
   BoardTagColorId,
+  ConnectorTransitionId,
   NodePortSide,
   StickyColorId,
   StudioConnector,
@@ -36,6 +37,7 @@ export interface SpatialWhiteboardProps {
   onSelectCards: (ids: string[]) => void;
   onUpdateCardText: (cardId: string, text: string) => void;
   onSetCardImage: (cardId: string, dataUrl: string) => void;
+  onAddCardImages?: (cardId: string, dataUrls: string[]) => void;
   onSwapCardContents: (sourceId: string, targetId: string) => void;
   onDeleteCard: (cardId: string) => void;
   onResizeSplit: (
@@ -237,6 +239,7 @@ export function SpatialWhiteboard({
   onSelectCards,
   onUpdateCardText,
   onSetCardImage,
+  onAddCardImages,
   onSwapCardContents,
   onDeleteCard,
   onResizeSplit,
@@ -1137,6 +1140,7 @@ export function SpatialWhiteboard({
                   onSelectCards={onSelectCards}
                   onUpdateCardText={onUpdateCardText}
                   onSetCardImage={onSetCardImage}
+                  onAddCardImages={onAddCardImages}
                   onSwapCardContents={onSwapCardContents}
                   onDeleteCard={onDeleteCard}
                   onResizeSplit={onResizeSplit}
@@ -1378,6 +1382,17 @@ export function SpatialWhiteboard({
               <path d="M 1 1.5 L 11 6 L 1 10.5 z" fill="#0EA5E9" />
             </marker>
             <marker
+              id="mosaika-arrow-sync"
+              viewBox="0 0 12 12"
+              refX="10"
+              refY="6"
+              markerWidth="8"
+              markerHeight="8"
+              orient="auto-start-reverse"
+            >
+              <path d="M 1 1.5 L 11 6 L 1 10.5 z" fill="#10B981" />
+            </marker>
+            <marker
               id="mosaika-arrow-muted"
               viewBox="0 0 12 12"
               refX="10"
@@ -1404,9 +1419,11 @@ export function SpatialWhiteboard({
             const strokeW = Math.max(2.5, 2.8 / Math.max(0.3, camera.zoom));
             const color = isSelected
               ? '#0EA5E9'
-              : isDarkTheme
-                ? '#94A3B8'
-                : '#475569';
+              : conn.syncTheme
+                ? '#10B981'
+                : isDarkTheme
+                  ? '#94A3B8'
+                  : '#475569';
 
             return (
               <g key={conn.id} data-testid={`connector-${conn.id}`}>
@@ -1428,8 +1445,15 @@ export function SpatialWhiteboard({
                   fill="none"
                   stroke={color}
                   strokeWidth={strokeW}
+                  strokeDasharray={conn.syncTheme ? '10 6' : undefined}
                   strokeLinecap="round"
-                  markerEnd={isSelected ? 'url(#mosaika-arrow)' : 'url(#mosaika-arrow-muted)'}
+                  markerEnd={
+                    isSelected
+                      ? 'url(#mosaika-arrow)'
+                      : conn.syncTheme
+                        ? 'url(#mosaika-arrow-sync)'
+                        : 'url(#mosaika-arrow-muted)'
+                  }
                 />
               </g>
             );
@@ -1467,8 +1491,11 @@ export function SpatialWhiteboard({
           const p2 = getPortPoint(toBox, conn.toPort);
           const { midX, midY } = buildConnectorBezier(p1, conn.fromPort, p2, conn.toPort);
           const isSelected = selectedConnectorId === conn.id;
-          if (!isSelected && !conn.label) return null;
+          if (!isSelected && !conn.label && !conn.syncTheme) return null;
           const pillScale = Math.max(1, Math.min(2.2, 1 / Math.max(0.32, camera.zoom)));
+          const isBoardToBoard =
+            snapshot.slides.some((s) => s.id === conn.fromId) &&
+            snapshot.slides.some((s) => s.id === conn.toId);
 
           return (
             <div
@@ -1485,43 +1512,99 @@ export function SpatialWhiteboard({
             >
               {isSelected ? (
                 <div
-                  className="flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full shadow-lg"
+                  data-testid="connector-smart-popover"
+                  className="flex flex-col gap-1.5 p-2 rounded-xl shadow-xl min-w-[186px]"
                   style={{
                     backgroundColor: isDarkTheme ? '#181A20' : '#FFFFFF',
                     border: '1.5px solid #0EA5E9',
                     color: uiFg,
                   }}
                 >
-                  <input
-                    autoFocus
-                    type="text"
-                    data-testid="connector-label-input"
-                    value={connectorLabelDraft}
-                    onChange={(e) => {
-                      setConnectorLabelDraft(e.target.value);
-                      host.updateConnectorLabel(conn.id, e.target.value);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === 'Escape') {
+                  <div className="flex items-center gap-1">
+                    <input
+                      autoFocus
+                      type="text"
+                      data-testid="connector-label-input"
+                      value={connectorLabelDraft}
+                      onChange={(e) => {
+                        setConnectorLabelDraft(e.target.value);
+                        host.updateConnectorLabel(conn.id, e.target.value);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'Escape') {
+                          setSelectedConnectorId(null);
+                        }
+                      }}
+                      placeholder="Label arrow..."
+                      className="flex-1 min-w-0 bg-transparent text-[11px] font-medium outline-none px-1"
+                    />
+                    <button
+                      type="button"
+                      data-testid={`connector-delete-${conn.id}`}
+                      title="Delete connection"
+                      onClick={() => {
+                        host.deleteConnector(conn.id);
                         setSelectedConnectorId(null);
-                      }
-                    }}
-                    placeholder="Label arrow..."
-                    className="w-28 bg-transparent text-[11px] font-medium outline-none"
-                  />
-                  <button
-                    type="button"
-                    data-testid={`connector-delete-${conn.id}`}
-                    title="Delete connection"
-                    onClick={() => {
-                      host.deleteConnector(conn.id);
-                      setSelectedConnectorId(null);
-                      onToast('Removed connection.');
-                    }}
-                    className="w-5 h-5 rounded-full inline-flex items-center justify-center text-red-500 hover:bg-red-500/15 cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
+                        onToast('Removed connection.');
+                      }}
+                      className="w-5 h-5 rounded-full inline-flex items-center justify-center text-red-500 hover:bg-red-500/15 cursor-pointer shrink-0"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  {isBoardToBoard && (
+                    <div
+                      className="flex items-center justify-between gap-1.5 pt-1.5"
+                      style={{ borderTop: `1px solid ${uiBorder}` }}
+                    >
+                      <button
+                        type="button"
+                        data-testid={`connector-sync-toggle-${conn.id}`}
+                        onClick={() => {
+                          const next = !conn.syncTheme;
+                          host.updateConnectorSettings(conn.id, { syncTheme: next });
+                          onToast(
+                            next
+                              ? 'Theme Sync enabled · Accent, font & backdrop now cascade downstream.'
+                              : 'Theme Sync turned off for this link.'
+                          );
+                        }}
+                        className="h-6 px-2 rounded-md text-[10px] font-semibold cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: conn.syncTheme
+                            ? '#10B981'
+                            : isDarkTheme
+                              ? 'rgba(255,255,255,0.08)'
+                              : 'rgba(15,23,42,0.06)',
+                          color: conn.syncTheme ? '#FFFFFF' : uiFg,
+                        }}
+                      >
+                        {conn.syncTheme ? 'Sync Theme: ON' : 'Sync Theme'}
+                      </button>
+
+                      <div className="inline-flex items-center rounded-md p-0.5 gap-0.5" style={{ backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.06)' }}>
+                        {(['fade', 'slide', 'zoom'] as readonly ConnectorTransitionId[]).map((tr) => {
+                          const active = (conn.transition ?? 'fade') === tr;
+                          return (
+                            <button
+                              key={tr}
+                              type="button"
+                              data-testid={`connector-transition-${tr}`}
+                              onClick={() => host.updateConnectorSettings(conn.id, { transition: tr })}
+                              className="px-1.5 py-0.5 rounded text-[9.5px] font-medium capitalize cursor-pointer"
+                              style={{
+                                backgroundColor: active ? '#0EA5E9' : 'transparent',
+                                color: active ? '#FFFFFF' : uiMuted,
+                              }}
+                            >
+                              {tr}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <button
@@ -1530,14 +1613,17 @@ export function SpatialWhiteboard({
                     setSelectedConnectorId(conn.id);
                     setConnectorLabelDraft(conn.label ?? '');
                   }}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-semibold shadow-sm cursor-pointer hover:ring-2 hover:ring-sky-400"
+                  className="px-2.5 py-1 rounded-full text-[11px] font-semibold shadow-sm cursor-pointer inline-flex items-center gap-1.5 hover:ring-2 hover:ring-sky-400"
                   style={{
                     backgroundColor: isDarkTheme ? '#181A20' : '#FFFFFF',
-                    border: `1px solid ${uiBorder}`,
+                    border: `1px solid ${conn.syncTheme ? '#10B981' : uiBorder}`,
                     color: uiFg,
                   }}
                 >
-                  {conn.label}
+                  {conn.syncTheme && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Theme Sync active" />
+                  )}
+                  <span>{conn.label || 'Theme Sync'}</span>
                 </button>
               )}
             </div>

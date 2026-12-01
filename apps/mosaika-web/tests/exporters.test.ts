@@ -691,4 +691,85 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     expect(snap.slides[3]!.boardY).toBe(snap.slides[2]!.boardY);
     expect(snap.slides[3]!.boardX).toBeGreaterThan(snap.slides[2]!.boardX);
   });
+
+  it('supports Sprint 2: multi-image card slideshows, Motion Studio, compare/tags cards, per-card styling, and Smart Node Theme Sync', () => {
+    const host = new WebStudioHost({ skipDefaultSeed: false });
+    const cards = host.getSnapshot().cards;
+    expect(cards.length).toBeGreaterThanOrEqual(4);
+
+    // 1. Multi-image seamless slideshow inside a single card
+    const slideCard = cards[0]!;
+    host.addCardImages(slideCard.id, [
+      'data:image/png;base64,AAA1',
+      'data:image/png;base64,BBB2',
+      'data:image/png;base64,CCC3',
+    ]);
+    host.setCardSlideshowSettings(slideCard.id, { transition: 'kenburns', intervalSec: 2.5 });
+    host.reorderCardImage(slideCard.id, 0, 2);
+    let updated = host.getSnapshot().cards.find((c) => c.id === slideCard.id)!;
+    expect(updated.images).toEqual([
+      'data:image/png;base64,BBB2',
+      'data:image/png;base64,CCC3',
+      'data:image/png;base64,AAA1',
+    ]);
+    expect(updated.imageDataUrl).toBe('data:image/png;base64,BBB2');
+    expect(updated.slideshowTransition).toBe('kenburns');
+    expect(updated.slideshowIntervalSec).toBe(2.5);
+    host.removeCardImage(slideCard.id, 1);
+    updated = host.getSnapshot().cards.find((c) => c.id === slideCard.id)!;
+    expect(updated.images).toHaveLength(2);
+
+    // 2. New card types (Comparison Bars & Feature Pills) + per-card styling overrides
+    const cmpCard = cards[1]!;
+    const tagCard = cards[2]!;
+    host.setCardBlockType(cmpCard.id, 'compare');
+    host.setCardBlockType(tagCard.id, 'tags');
+    host.setCardCustomStyle(cmpCard.id, {
+      customFillHex: '#10B981',
+      borderStyle: 'glow',
+      shadowDepth: 'floating',
+      textScale: 'lg',
+    });
+
+    // 3. Motion Studio settings
+    host.setMotionSettings({
+      style: 'spring',
+      speed: 'cinematic',
+      order: 'center-out',
+      ambient: 'aurora',
+    });
+    const snap = host.getSnapshot();
+    expect(snap.motionSettings.style).toBe('spring');
+    expect(snap.motionSettings.speed).toBe('cinematic');
+    expect(snap.motionSettings.order).toBe('center-out');
+    expect(snap.motionSettings.ambient).toBe('aurora');
+
+    // Export parity: SVG, HTML (with embedded slideshow crossfade script), and React TSX
+    const svg = exportToSvg(snap);
+    expect(svg).toContain('Performance Benchmark');
+    expect(svg).toContain('Studio Highlights');
+    const html = exportToHtmlTailwind(snap);
+    expect(html).toContain('mosaika-slideshow');
+    expect(html).toContain('Performance Benchmark');
+    expect(html).toContain('Infinite Canvas');
+    const tsx = exportToReactFramerMotion(snap);
+    expect(tsx).toContain('Performance Benchmark');
+    expect(tsx).toContain('Studio Highlights');
+
+    // 4. Smart Functional Node: Sync Theme cascades Brand Accent & Font Pairing downstream!
+    host.addBlankArtboard('ig-square'); // index 1
+    host.selectSlide(0);
+    const slideIds = host.getSnapshot().slides.map((s) => s.id);
+    const conn = host.addConnector(slideIds[0]!, 'right', slideIds[1]!, 'left', 'Synced');
+    expect(conn).not.toBeNull();
+    host.updateConnectorSettings(conn!.id, { syncTheme: true, transition: 'zoom' });
+    host.setBrandAccent('#E11D48');
+    host.setFontPairing('editorial');
+
+    const allSnaps = host.getAllSlideSnapshots();
+    expect(allSnaps[0]!.brandAccentHex).toBe('#E11D48');
+    expect(allSnaps[1]!.brandAccentHex).toBe('#E11D48');
+    expect(allSnaps[1]!.fontPairing).toBe('editorial');
+    expect(host.getSnapshot().connectors[0]!.transition).toBe('zoom');
+  });
 });

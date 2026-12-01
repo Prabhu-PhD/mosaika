@@ -16,9 +16,11 @@ import {
   computeSparklineGeometry,
   parseChartBlock,
   parseCodeBlock,
+  parseCompareBlock,
   parseProofBlock,
   parseQrBlock,
   parseQuoteBlock,
+  parseTagsBlock,
   resolveChartVariant,
   resolveMockupDevice,
 } from './widgets.js';
@@ -516,6 +518,59 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
             `<text x="${textX.toFixed(1)}" y="${(card.rect.top + padTop + 80).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="13" opacity="0.78" font-family="Inter, sans-serif">${escapeXml(proof.caption)}</text>` +
             `</g>`
         );
+      } else if (card.blockType === 'compare') {
+        const cmp = parseCompareBlock(content);
+        const cmpAccent = card.role === 'hero' ? card.style.textColorHex : snapshot.brandAccentHex;
+        const maxVal = Math.max(1, ...cmp.rows.map((r) => r.value));
+        const barW = Math.max(60, card.rect.width - padLeft - padRight);
+        const rowStartY = card.rect.top + padTop + fontSize + 18;
+        const rowStep = Math.max(28, Math.min(44, (card.rect.height - padTop - padBottom - fontSize - 22) / Math.max(1, cmp.rows.length)));
+        const rowsSvg = cmp.rows
+          .map((row, i) => {
+            const ry = rowStartY + i * rowStep;
+            const fillW = Math.max(8, (row.value / maxVal) * barW);
+            const barColor = i === 0 ? cmpAccent : card.style.textColorHex;
+            return (
+              `<text x="${textX.toFixed(1)}" y="${ry.toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="12" font-weight="${i === 0 ? 600 : 500}" font-family="Inter, sans-serif">${escapeXml(row.label)}</text>` +
+              `<text x="${(textX + barW).toFixed(1)}" y="${ry.toFixed(1)}" text-anchor="end" fill="${escapeXml(card.style.textColorHex)}" font-size="12" font-family="monospace" opacity="0.82">${escapeXml(row.display)}</text>` +
+              `<rect x="${textX.toFixed(1)}" y="${(ry + 6).toFixed(1)}" width="${barW.toFixed(1)}" height="8" rx="4" fill="${escapeXml(card.style.textColorHex)}" fill-opacity="0.14"/>` +
+              `<rect x="${textX.toFixed(1)}" y="${(ry + 6).toFixed(1)}" width="${fillW.toFixed(1)}" height="8" rx="4" fill="${escapeXml(barColor)}" fill-opacity="${i === 0 ? '0.96' : '0.36'}"/>`
+            );
+          })
+          .join('');
+        cardParts.push(
+          `<g clip-path="url(#${clipId})">` +
+            `<text x="${textX.toFixed(1)}" y="${(card.rect.top + padTop + fontSize).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="${fontSize}" font-weight="600" font-family="${escapeXml(fontSpec.headingFamily)}">${escapeXml(cmp.title)}</text>` +
+            rowsSvg +
+            `</g>`
+        );
+      } else if (card.blockType === 'tags') {
+        const parsed = parseTagsBlock(content);
+        const tagAccent = card.role === 'hero' ? card.style.textColorHex : snapshot.brandAccentHex;
+        let curX = textX;
+        let curY = card.rect.top + padTop + fontSize + 18;
+        const maxRightX = card.rect.left + card.rect.width - padRight;
+        const pillsSvg = parsed.tags
+          .map((tag, i) => {
+            const pillW = Math.min(maxRightX - textX, Math.max(46, tag.length * 7.2 + 22));
+            if (curX + pillW > maxRightX && curX > textX) {
+              curX = textX;
+              curY += 32;
+            }
+            const px = curX;
+            curX += pillW + 8;
+            return (
+              `<rect x="${px.toFixed(1)}" y="${curY.toFixed(1)}" width="${pillW.toFixed(1)}" height="24" rx="12" fill="${i === 0 ? escapeXml(tagAccent) : escapeXml(card.style.textColorHex)}" fill-opacity="${i === 0 ? '1' : '0.12'}"/>` +
+              `<text x="${(px + pillW / 2).toFixed(1)}" y="${(curY + 16).toFixed(1)}" text-anchor="middle" fill="${i === 0 ? '#FFFFFF' : escapeXml(card.style.textColorHex)}" font-size="11.5" font-weight="600" font-family="Inter, sans-serif">${escapeXml(tag)}</text>`
+            );
+          })
+          .join('');
+        cardParts.push(
+          `<g clip-path="url(#${clipId})">` +
+            `<text x="${textX.toFixed(1)}" y="${(card.rect.top + padTop + fontSize).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="${fontSize}" font-weight="600" font-family="${escapeXml(fontSpec.headingFamily)}">${escapeXml(parsed.title)}</text>` +
+            pillsSvg +
+            `</g>`
+        );
       } else if (card.blockType === 'mockup') {
         const mLines = content.split(/\r?\n/);
         const device = resolveMockupDevice(card.widgetVariant);
@@ -794,6 +849,37 @@ export function exportToHtmlTailwind(snapshot: StudioSnapshot): string {
         `      </div>`,
         `    </div>`,
       ].filter((v): v is string => Boolean(v));
+    } else if (card.blockType === 'compare') {
+      const cmp = parseCompareBlock(card.text.trim());
+      const maxVal = Math.max(1, ...cmp.rows.map((r) => r.value));
+      innerHtml = [
+        kickerLine,
+        `    <h3 class="text-sm font-semibold">${escapeXml(cmp.title)}</h3>`,
+        `    <div class="mt-3 space-y-2.5 w-full">`,
+        ...cmp.rows.map((r, i) => {
+          const pct = Math.max(6, Math.min(100, Math.round((r.value / maxVal) * 100)));
+          return [
+            `      <div>`,
+            `        <div class="flex justify-between text-xs mb-1"><span>${escapeXml(r.label)}</span><span class="font-mono opacity-80">${escapeXml(r.display)}</span></div>`,
+            `        <div class="w-full h-2 rounded-full bg-current/15 overflow-hidden"><div class="h-full rounded-full" style="width: ${pct}%; background-color: ${i === 0 ? snapshot.brandAccentHex : 'currentColor'}; opacity: ${i === 0 ? 1 : 0.35};"></div></div>`,
+            `      </div>`,
+          ].join('\n');
+        }),
+        `    </div>`,
+      ].filter((v): v is string => Boolean(v));
+    } else if (card.blockType === 'tags') {
+      const parsed = parseTagsBlock(card.text.trim());
+      innerHtml = [
+        kickerLine,
+        `    <h3 class="text-sm font-semibold">${escapeXml(parsed.title)}</h3>`,
+        `    <div class="mt-3 flex flex-wrap gap-1.5">`,
+        ...parsed.tags.map((t, i) =>
+          i === 0
+            ? `      <span class="px-2.5 py-1 rounded-full text-xs font-medium text-white" style="background-color: ${snapshot.brandAccentHex};">${escapeXml(t)}</span>`
+            : `      <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-current/10">${escapeXml(t)}</span>`
+        ),
+        `    </div>`,
+      ].filter((v): v is string => Boolean(v));
     } else if (card.blockType === 'mockup') {
       const device = resolveMockupDevice(card.widgetVariant);
       const mLines = (card.text.trim() || 'Product Preview').split(/\r?\n/);
@@ -830,13 +916,35 @@ export function exportToHtmlTailwind(snapshot: StudioSnapshot): string {
       ].filter((v): v is string => Boolean(v));
     }
 
+    const cardImages =
+      card.images && card.images.length > 0
+        ? card.images
+        : card.imageDataUrl
+          ? [card.imageDataUrl]
+          : [];
+    const slideshowHtml =
+      cardImages.length >= 2 && card.blockType !== 'mockup'
+        ? [
+            `    <div class="mosaika-slideshow absolute inset-0" data-interval="${Math.round((card.slideshowIntervalSec ?? 3.2) * 1000)}">`,
+            ...cardImages.map(
+              (imgSrc, si) =>
+                `      <img src="${escapeXml(imgSrc)}" alt="Slide ${si + 1}" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-700" style="opacity: ${si === 0 ? 1 : 0};" />`
+            ),
+            `      <div class="absolute inset-0 bg-gradient-to-b from-black/10 via-black/25 to-black/70"></div>`,
+            `    </div>`,
+          ]
+        : [];
+
     return [
       `  <!-- ${card.slotId} (${card.role}) -->`,
       `  <div`,
       `    class="mosaika-tile absolute overflow-hidden p-5 flex flex-col ${alignClass}${shadowClass}${hoverClass}"`,
       `    style="left: ${leftPct}%; top: ${topPct}%; width: ${widthPct}%; height: ${heightPct}%; ${bgStyle} ${borderStyle} ${radiusStyle} color: ${card.style.textColorHex}; font-family: ${escapeXml(fontSpec.bodyFamily)};${motionStyle}"`,
       `  >`,
+      ...slideshowHtml,
+      ...(slideshowHtml.length > 0 ? [`    <div class="relative z-10 flex flex-col w-full h-full justify-end">`] : []),
       ...innerHtml,
+      ...(slideshowHtml.length > 0 ? [`    </div>`] : []),
       `  </div>`,
     ].join('\n');
   });
@@ -863,6 +971,26 @@ export function exportToHtmlTailwind(snapshot: StudioSnapshot): string {
         ]
       : [];
 
+  const hasSlideshowCard = snapshot.cards.some(
+    (c) => (c.images?.length ?? 0) >= 2 && c.blockType !== 'mockup'
+  );
+  const slideshowScript = hasSlideshowCard
+    ? [
+        `<script>`,
+        `  document.querySelectorAll('.mosaika-slideshow').forEach((el) => {`,
+        `    const imgs = el.querySelectorAll('img');`,
+        `    if (imgs.length < 2) return;`,
+        `    let idx = 0;`,
+        `    setInterval(() => {`,
+        `      imgs[idx].style.opacity = '0';`,
+        `      idx = (idx + 1) % imgs.length;`,
+        `      imgs[idx].style.opacity = '1';`,
+        `    }, Number(el.getAttribute('data-interval')) || 3200);`,
+        `  });`,
+        `</script>`,
+      ]
+    : [];
+
   return [
     `<!-- Generated by Mosaika Studio (${w}×${h}) · Responsive Desktop + Mobile -->`,
     `<style>`,
@@ -875,6 +1003,7 @@ export function exportToHtmlTailwind(snapshot: StudioSnapshot): string {
     `>`,
     ...cardBlocks,
     `</section>`,
+    ...slideshowScript,
   ].join('\n');
 }
 
@@ -985,6 +1114,30 @@ export function exportToReactFramerMotion(snapshot: StudioSnapshot): string {
         `              <h3 className="text-sm font-semibold">${escapeXml(qr.caption)}</h3>`,
         `              <p className="mt-1 text-xs font-mono opacity-70 break-all">${escapeXml(qr.url)}</p>`,
         `            </div>`,
+        `          </div>`,
+      ].join('\n');
+    } else if (card.blockType === 'compare') {
+      const cmp = parseCompareBlock(card.text.trim());
+      const maxVal = Math.max(1, ...cmp.rows.map((r) => r.value));
+      bodyJsx = [
+        `          <h3 className="text-sm font-semibold">${escapeXml(cmp.title)}</h3>`,
+        `          <div className="mt-3 space-y-2.5 w-full">`,
+        ...cmp.rows.map((r, i) => {
+          const pct = Math.max(6, Math.min(100, Math.round((r.value / maxVal) * 100)));
+          return `            <div><div className="flex justify-between text-xs mb-1"><span>${escapeXml(r.label)}</span><span className="font-mono opacity-80">${escapeXml(r.display)}</span></div><div className="w-full h-2 rounded-full bg-current/15 overflow-hidden"><div className="h-full rounded-full" style={{ width: "${pct}%", backgroundColor: "${i === 0 ? snapshot.brandAccentHex : 'currentColor'}", opacity: ${i === 0 ? 1 : 0.35} }} /></div></div>`;
+        }),
+        `          </div>`,
+      ].join('\n');
+    } else if (card.blockType === 'tags') {
+      const parsed = parseTagsBlock(card.text.trim());
+      bodyJsx = [
+        `          <h3 className="text-sm font-semibold">${escapeXml(parsed.title)}</h3>`,
+        `          <div className="mt-3 flex flex-wrap gap-1.5">`,
+        ...parsed.tags.map((t, i) =>
+          i === 0
+            ? `            <span className="px-2.5 py-1 rounded-full text-xs font-medium text-white" style={{ backgroundColor: "${snapshot.brandAccentHex}" }}>${escapeXml(t)}</span>`
+            : `            <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-current/10">${escapeXml(t)}</span>`
+        ),
         `          </div>`,
       ].join('\n');
     } else if (card.blockType === 'mockup') {

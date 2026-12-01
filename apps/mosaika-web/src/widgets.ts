@@ -33,6 +33,23 @@ export interface ParsedQrBlock {
   caption: string;
 }
 
+export interface ParsedCompareRow {
+  label: string;
+  value: number;
+  display: string;
+}
+
+export interface ParsedCompareBlock {
+  title: string;
+  rows: ParsedCompareRow[];
+}
+
+export interface ParsedTagsBlock {
+  title: string;
+  tags: string[];
+  caption: string;
+}
+
 export function parseChartBlock(text: string): ParsedChartBlock {
   const lines = text
     .split(/\r?\n/)
@@ -123,6 +140,74 @@ export function parseQrBlock(text: string): ParsedQrBlock {
   return {
     url: lines[0] ?? 'https://prabhu-phd.github.io/mosaika',
     caption: lines.slice(1).join(' ') || 'Scan to open',
+  };
+}
+
+export function parseCompareBlock(text: string): ParsedCompareBlock {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const fallbackRows: ParsedCompareRow[] = [
+    { label: 'Mosaika Studio', value: 94, display: '94%' },
+    { label: 'Legacy Decks', value: 52, display: '52%' },
+    { label: 'Manual Layout', value: 28, display: '28%' },
+  ];
+
+  if (lines.length === 0) {
+    return { title: 'Comparison', rows: fallbackRows };
+  }
+
+  const parseRow = (line: string): ParsedCompareRow | null => {
+    const parts = line.split(/[|:]/).map((p) => p.trim());
+    if (parts.length < 2) return null;
+    const label = parts[0]!;
+    const rawVal = parts[1]!;
+    const num = Number.parseFloat(rawVal.replace(/[^0-9.-]/g, ''));
+    if (!label || !Number.isFinite(num)) return null;
+    const display = /[%$a-zA-Z]/.test(rawVal) ? rawVal : `${Math.round(num)}%`;
+    return { label, value: Math.max(0, num), display };
+  };
+
+  const firstAsRow = parseRow(lines[0]!);
+  const title = firstAsRow ? 'Comparison' : lines[0]!;
+  const rowLines = firstAsRow ? lines : lines.slice(1);
+  const rows = rowLines.map(parseRow).filter((r): r is ParsedCompareRow => r !== null).slice(0, 6);
+
+  return {
+    title,
+    rows: rows.length > 0 ? rows : fallbackRows,
+  };
+}
+
+export function parseTagsBlock(text: string): ParsedTagsBlock {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) {
+    return {
+      title: 'Highlights',
+      tags: ['Infinite Canvas', 'Slideshow', '60fps Motion', 'Dark Mode'],
+      caption: '',
+    };
+  }
+
+  const title = lines[0]!;
+  const tagLine = lines[1] ?? '';
+  const tags = tagLine
+    .split(/[,•|]+/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .slice(0, 12);
+  const caption = lines.slice(2).join(' ');
+
+  return {
+    title,
+    tags: tags.length > 0 ? tags : ['Fast', 'Responsive', 'Export Ready'],
+    caption,
   };
 }
 

@@ -143,7 +143,7 @@ export function App() {
           const reader = new FileReader();
           reader.onload = () => {
             if (typeof reader.result === 'string') {
-              host.setCardImageDataUrl(targetId, reader.result, true);
+              host.addCardImages(targetId, [reader.result], true);
               showToast('Pasted image into card.');
             }
           };
@@ -470,6 +470,10 @@ export function App() {
           onSelectCards={(ids) => host.selectCards(ids)}
           onUpdateCardText={(cardId, text) => host.updateCardText(cardId, text)}
           onSetCardImage={(cardId, dataUrl) => host.setCardImageDataUrl(cardId, dataUrl, true)}
+          onAddCardImages={(cardId, urls) => {
+            host.addCardImages(cardId, urls, true);
+            showToast(urls.length > 1 ? `Added ${urls.length} photos as a live slideshow.` : 'Added photo to card.');
+          }}
           onSwapCardContents={(src, dst) => {
             host.swapCardContents(src, dst);
             showToast('Swapped tile contents.');

@@ -39,6 +39,15 @@ export function computeCardMotionState(
   return { opacity, offsetY, scale };
 }
 
+async function loadImageUrl(url: string): Promise<HTMLImageElement | null> {
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
 async function svgStringToImage(svgString: string): Promise<HTMLImageElement> {
   const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -93,7 +102,18 @@ export async function exportDeckToWebmBlob(
         svgStringToImage(fullSvg),
       ]);
       const orderedCards = [...snap.cards].sort((a, b) => a.zOrderIndex - b.zOrderIndex);
-      return { snap, bgImg, fullImg, orderedCards };
+      const slideshowImages = new Map<string, HTMLImageElement[]>();
+      for (const card of orderedCards) {
+        if (card.images && card.images.length >= 2 && card.blockType !== 'mockup') {
+          const decoded = (await Promise.all(card.images.map(loadImageUrl))).filter(
+            (im): im is HTMLImageElement => Boolean(im)
+          );
+          if (decoded.length >= 2) {
+            slideshowImages.set(card.id, decoded);
+          }
+        }
+      }
+      return { snap, bgImg, fullImg, orderedCards, slideshowImages };
     })
   );
 
@@ -143,7 +163,7 @@ export async function exportDeckToWebmBlob(
       );
       const slideElapsed = elapsedSec - slideIdx * slideDurationSec;
       const current = preparedSlides[slideIdx]!;
-      const { snap, bgImg, fullImg, orderedCards } = current;
+      const { snap, bgImg, fullImg, orderedCards, slideshowImages } = current;
       const sx = outW / snap.canvasWidth;
       const sy = outH / snap.canvasHeight;
 
@@ -171,17 +191,37 @@ export async function exportDeckToWebmBlob(
         ctx.globalAlpha = frame.opacity;
         ctx.translate(cx, cy + frame.offsetY * sy);
         ctx.scale(frame.scale, frame.scale);
-        ctx.drawImage(
-          fullImg,
-          srcX,
-          srcY,
-          srcW,
-          srcH,
-          -dstW / 2,
-          -dstH / 2,
-          dstW,
-          dstH
-        );
+        ctx.drawImage(fullImg, srcX, srcY, srcW, srcH, -dstW / 2, -dstH / 2, dstW, dstH);
+
+        // Smooth multi-image slideshow crossfade overlay during video export
+        const slides = slideshowImages.get(card.id);
+        if (slides && slides.length >= 2) {
+          const interval = Math.max(1.2, Math.min(slideDurationSec / 1.5, card.slideshowIntervalSec ?? 1.6));
+          const phase = (slideElapsed / interval) % slides.length;
+          const imgIdx = Math.floor(phase) % slides.length;
+          const nextIdx = (imgIdx + 1) % slides.length;
+          const frac = phase - Math.floor(phase);
+          const blend = frac > 0.72 ? (frac - 0.72) / 0.28 : 0;
+          const cw = card.rect.width * sx;
+          const ch = card.rect.height * sy;
+          const r = card.cornerAdjustment * Math.min(cw, ch);
+          ctx.beginPath();
+          ctx.roundRect(-cw / 2, -ch / 2, cw, ch, r);
+          ctx.clip();
+          const drawCover = (im: HTMLImageElement, alpha: number) => {
+            if (alpha <= 0.01) return;
+            ctx.save();
+            ctx.globalAlpha = frame.opacity * alpha;
+            const scaleCover = Math.max(cw / im.width, ch / im.height);
+            const dw = im.width * scaleCover;
+            const dh = im.height * scaleCover;
+            ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+            ctx.restore();
+          };
+          drawCover(slides[imgIdx]!, 1);
+          if (blend > 0) drawCover(slides[nextIdx]!, blend);
+        }
+
         ctx.restore();
       });
 

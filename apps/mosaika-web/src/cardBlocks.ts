@@ -7,10 +7,17 @@ export type CardBlockType =
   | 'code'
   | 'quote'
   | 'proof'
-  | 'qr';
+  | 'qr'
+  | 'slideshow'
+  | 'compare'
+  | 'tags';
 
 export type CardSurfaceTreatment = 'solid' | 'sheen' | 'mesh' | 'glass';
 export type CardPatternKind = 'none' | 'dots' | 'hatch' | 'rings' | 'waves';
+export type CardBorderStyle = 'default' | 'none' | 'hairline' | 'glow' | 'dashed';
+export type CardShadowDepth = 'flat' | 'soft' | 'floating';
+export type CardTextScale = 'sm' | 'md' | 'lg';
+export type SlideshowTransition = 'crossfade' | 'kenburns' | 'slide';
 export type ChartVariant = 'sparkline' | 'bars' | 'ring';
 export type MockupDeviceKind = 'iphone' | 'browser' | 'macbook';
 export type CardWidgetVariant = ChartVariant | MockupDeviceKind;
@@ -56,6 +63,21 @@ export const CARD_BLOCK_OPTIONS: ReadonlyArray<{
     id: 'qr',
     label: 'Live QR Code',
     defaultText: 'https://prabhu-phd.github.io/mosaika\nScan to try Mosaika Studio',
+  },
+  {
+    id: 'slideshow',
+    label: 'Photo Slideshow',
+    defaultText: 'Gallery Showcase\nAdd 2+ photos for a seamless animated slideshow.',
+  },
+  {
+    id: 'compare',
+    label: 'Comparison Bars',
+    defaultText: 'Performance Benchmark\nMosaika Studio | 94\nLegacy Decks | 52\nManual Layout | 28',
+  },
+  {
+    id: 'tags',
+    label: 'Feature Pills',
+    defaultText: 'Studio Highlights\nInfinite Canvas, Multi-Image Slideshow, 60fps Video, Smart Nodes, Dark Mode, Native PPTX',
   },
 ] as const;
 

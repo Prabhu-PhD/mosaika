@@ -426,6 +426,135 @@ export function StructuredWidgetEditor({
     );
   }
 
+  if (blockType === 'slideshow') {
+    const title = lines[0] ?? '';
+    const caption = lines.slice(1).join(' ');
+    const count = card.images?.length ?? (card.imageDataUrl ? 1 : 0);
+    return (
+      <div className="space-y-2.5" data-testid="structured-editor-slideshow">
+        <div className="space-y-1">
+          <label htmlFor="w-slide-title" className="text-[11px] font-medium" style={{ color: muted }}>
+            Overlay Title (optional)
+          </label>
+          <input
+            id="w-slide-title"
+            data-testid="input-slideshow-title"
+            type="text"
+            value={title}
+            onChange={(e) => onChangeText(joinCleanLines([e.target.value, caption]))}
+            placeholder="Gallery Showcase"
+            className="w-full h-8 px-2.5 rounded-lg text-[12px] outline-none"
+            style={inputStyle}
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="w-slide-caption" className="text-[11px] font-medium" style={{ color: muted }}>
+            Subtitle
+          </label>
+          <input
+            id="w-slide-caption"
+            data-testid="input-slideshow-caption"
+            type="text"
+            value={caption}
+            onChange={(e) => onChangeText(joinCleanLines([title, e.target.value]))}
+            placeholder="Seamless multi-photo reel"
+            className="w-full h-8 px-2.5 rounded-lg text-[12px] outline-none"
+            style={inputStyle}
+          />
+        </div>
+        <button
+          type="button"
+          data-testid="btn-slideshow-add-photos"
+          onClick={onRequestPhotoUpload}
+          className="w-full h-8 px-3 rounded-lg text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          style={inputStyle}
+        >
+          <ImagePlus className="w-3.5 h-3.5" />
+          <span>{count > 0 ? `Add More Photos (${count} loaded)` : 'Add Photos (select multiple)'}</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (blockType === 'compare') {
+    const title = lines[0] ?? '';
+    const rowsText = lines.slice(1).join('\n');
+    return (
+      <div className="space-y-2.5" data-testid="structured-editor-compare">
+        <div className="space-y-1">
+          <label htmlFor="w-cmp-title" className="text-[11px] font-medium" style={{ color: muted }}>
+            Chart Heading
+          </label>
+          <input
+            id="w-cmp-title"
+            data-testid="input-compare-title"
+            type="text"
+            value={title}
+            onChange={(e) => onChangeText(joinCleanLines([e.target.value, ...splitLines(rowsText)]))}
+            placeholder="Performance Benchmark"
+            className="w-full h-8 px-2.5 rounded-lg text-[12px] outline-none"
+            style={inputStyle}
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="w-cmp-rows" className="text-[11px] font-medium" style={{ color: muted }}>
+            Bars (Label | Value, one per line)
+          </label>
+          <textarea
+            id="w-cmp-rows"
+            data-testid="input-compare-rows"
+            rows={4}
+            value={rowsText}
+            onChange={(e) => onChangeText(joinCleanLines([title, ...splitLines(e.target.value)]))}
+            placeholder={'Mosaika Studio | 94\nLegacy Decks | 52\nManual Grid | 28'}
+            className="w-full p-2.5 rounded-lg text-[12px] font-mono leading-relaxed outline-none resize-none"
+            style={inputStyle}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (blockType === 'tags') {
+    const title = lines[0] ?? '';
+    const tags = lines[1] ?? '';
+    const note = lines.slice(2).join(' ');
+    return (
+      <div className="space-y-2.5" data-testid="structured-editor-tags">
+        <div className="space-y-1">
+          <label htmlFor="w-tags-title" className="text-[11px] font-medium" style={{ color: muted }}>
+            Section Heading
+          </label>
+          <input
+            id="w-tags-title"
+            data-testid="input-tags-title"
+            type="text"
+            value={title}
+            onChange={(e) => onChangeText(joinCleanLines([e.target.value, tags, note]))}
+            placeholder="Studio Highlights"
+            className="w-full h-8 px-2.5 rounded-lg text-[12px] outline-none"
+            style={inputStyle}
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="w-tags-list" className="text-[11px] font-medium" style={{ color: muted }}>
+            Feature Pills (comma-separated)
+          </label>
+          <textarea
+            id="w-tags-list"
+            data-testid="input-tags-list"
+            rows={2}
+            value={tags}
+            onChange={(e) => onChangeText(joinCleanLines([title, e.target.value, note]))}
+            placeholder="Infinite Canvas, Slideshow, 60fps Video, Smart Nodes"
+            className="w-full p-2.5 rounded-lg text-[12px] leading-relaxed outline-none resize-none"
+            style={inputStyle}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Default: Plain Text Card (Heading + Description)
   const heading = lines[0] ?? '';
   const body = lines.slice(1).join('\n');

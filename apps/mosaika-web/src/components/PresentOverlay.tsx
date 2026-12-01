@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, CornerDownRight, X } from 'lucide-react';
-import { exportToSvg } from '../exporters.js';
-import type { StudioSnapshot, WebStudioHost } from '../studioHost.js';
+import type { ConnectorTransitionId, StudioSnapshot, WebStudioHost } from '../studioHost.js';
+import { StudioCanvas } from './StudioCanvas.js';
 
 export interface PresentOverlayProps {
   open: boolean;
@@ -37,12 +37,14 @@ export function PresentOverlay({
   );
 
   const [stepIndex, setStepIndex] = useState(0);
+  const [transitionKind, setTransitionKind] = useState<ConnectorTransitionId>('fade');
 
   useEffect(() => {
     if (!open) return;
     // Start at the user's active slide within the flow order
     const pos = orderedIndices.indexOf(snapshot.activeSlideIndex);
     setStepIndex(pos >= 0 ? pos : 0);
+    setTransitionKind('fade');
   }, [open, orderedIndices, snapshot.activeSlideIndex]);
 
   useEffect(() => {
@@ -53,9 +55,11 @@ export function PresentOverlay({
         onClose();
       } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
         e.preventDefault();
+        setTransitionKind('slide');
         setStepIndex((i) => Math.min(orderedIndices.length - 1, i + 1));
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault();
+        setTransitionKind('fade');
         setStepIndex((i) => Math.max(0, i - 1));
       }
     };
@@ -66,11 +70,6 @@ export function PresentOverlay({
   const activeBoardIndex = orderedIndices[stepIndex] ?? 0;
   const activeBoardSnap = allSnapshots[activeBoardIndex];
   const activeSlideSummary = snapshot.slides[activeBoardIndex];
-
-  const svgMarkup = useMemo(() => {
-    if (!open || !activeBoardSnap) return '';
-    return exportToSvg(activeBoardSnap);
-  }, [open, activeBoardSnap]);
 
   // Outgoing Artboard-to-Artboard connectors for interactive branching jumps
   const outgoingBranches = useMemo(() => {
@@ -90,6 +89,7 @@ export function PresentOverlay({
           id: c.id,
           label: c.label || targetSlide?.title || `Board ${targetFlowPos + 1}`,
           targetFlowPos,
+          transition: c.transition ?? 'fade',
         };
       });
   }, [open, activeSlideSummary, orderedIndices, snapshot.connectors, snapshot.slides]);
@@ -97,6 +97,14 @@ export function PresentOverlay({
   if (!open || !activeBoardSnap) return null;
 
   const total = orderedIndices.length;
+  const frameAnim =
+    transitionKind === 'slide'
+      ? 'present-slide-lateral 0.42s cubic-bezier(0.22, 1, 0.36, 1) both'
+      : transitionKind === 'zoom'
+        ? 'present-zoom-in 0.44s cubic-bezier(0.22, 1, 0.36, 1) both'
+        : 'present-slide-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both';
+
+  const noop = () => undefined;
 
   return (
     <div
@@ -114,6 +122,14 @@ export function PresentOverlay({
         @keyframes present-slide-in {
           from { opacity: 0; transform: translateY(14px) scale(0.985); }
           to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes present-slide-lateral {
+          from { opacity: 0; transform: translateX(48px) scale(0.98); }
+          to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        @keyframes present-zoom-in {
+          from { opacity: 0; transform: scale(0.86); filter: blur(6px); }
+          to { opacity: 1; transform: scale(1); filter: blur(0px); }
         }
       `}</style>
 
@@ -134,10 +150,11 @@ export function PresentOverlay({
         <span>Exit (Esc)</span>
       </button>
 
-      {/* Scaled Vector Artboard Frame */}
+      {/* Live Animated Artboard Frame (plays slideshows, Motion Studio & Hover FX live!) */}
       <div
         key={`${activeSlideSummary?.id ?? activeBoardIndex}-${stepIndex}`}
         data-testid="present-slide-frame"
+        data-transition={transitionKind}
         className="relative max-w-[92vw] max-h-[78vh] rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center"
         style={{
           aspectRatio: `${activeBoardSnap.canvasWidth} / ${activeBoardSnap.canvasHeight}`,
@@ -146,13 +163,30 @@ export function PresentOverlay({
           height:
             activeBoardSnap.canvasHeight > activeBoardSnap.canvasWidth ? 'min(78vh, 880px)' : 'auto',
           boxShadow: '0 32px 90px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.12)',
-          animation: 'present-slide-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both',
+          animation: frameAnim,
         }}
       >
-        <div
-          className="w-full h-full [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
-          dangerouslySetInnerHTML={{ __html: svgMarkup }}
-        />
+        <div className="w-full h-full [&>div]:w-full! [&>div]:h-full! [&>div]:rounded-none! [&>div]:shadow-none!">
+          <StudioCanvas
+            snapshot={activeBoardSnap}
+            isDarkTheme={isDarkTheme}
+            showGridOverlay={false}
+            previewMode="desktop"
+            embeddedInWhiteboard
+            readOnly
+            onSelectCards={noop}
+            onUpdateCardText={noop}
+            onSetCardImage={noop}
+            onSwapCardContents={noop}
+            onDeleteCard={noop}
+            onResizeSplit={noop}
+            onAddCard={noop}
+            onOpenTemplates={noop}
+            onRenameArtboard={noop}
+            onDuplicateArtboard={noop}
+            onExportArtboard={noop}
+          />
+        </div>
       </div>
 
       {/* Outgoing Connected Node Jump Pills (Interactive Prototype Flow!) */}
@@ -166,7 +200,10 @@ export function PresentOverlay({
               key={branch.id}
               type="button"
               data-testid={`present-jump-${branch.id}`}
-              onClick={() => setStepIndex(branch.targetFlowPos)}
+              onClick={() => {
+                setTransitionKind(branch.transition);
+                setStepIndex(branch.targetFlowPos);
+              }}
               className="h-8 px-3.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-transform hover:-translate-y-0.5"
               style={{
                 backgroundColor: 'rgba(14, 165, 233, 0.18)',

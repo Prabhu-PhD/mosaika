@@ -53,20 +53,26 @@ import {
 import {
   CARD_BLOCK_OPTIONS,
   type CardBlockType,
+  type CardBorderStyle,
   type CardPatternKind,
+  type CardShadowDepth,
   type CardSurfaceTreatment,
+  type CardTextScale,
   type CardWidgetVariant,
+  type SlideshowTransition,
 } from './cardBlocks.js';
 import { CANVAS_PRESETS, computeArtboardContentRect } from './presets.js';
 import { parseNotesToBentoPlan, type NotesToBentoPlan } from './notesToBento.js';
 import type { ShowcaseCardSeed, StudioShowcase } from './showcases.js';
-import type {
-  ArtboardBackdropId,
-  CardIconId,
-  CardTextAlign,
-  CornerStyle,
-  FontPairingId,
-  HoverInteractionMode,
+import {
+  DEFAULT_MOTION_SETTINGS,
+  type ArtboardBackdropId,
+  type CardIconId,
+  type CardTextAlign,
+  type CornerStyle,
+  type FontPairingId,
+  type HoverInteractionMode,
+  type MotionStudioSettings,
 } from './visualCraft.js';
 
 export interface StudioCard {
@@ -91,7 +97,14 @@ export interface StudioCard {
   pattern?: CardPatternKind;
   surfaceTreatment?: CardSurfaceTreatment;
   imageDataUrl?: string;
+  images?: string[];
+  slideshowTransition?: SlideshowTransition;
+  slideshowIntervalSec?: number;
   hasScrim?: boolean;
+  customFillHex?: string | null;
+  borderStyle?: CardBorderStyle;
+  shadowDepth?: CardShadowDepth;
+  textScale?: CardTextScale;
   style: CellStyleSpec;
 }
 
@@ -139,6 +152,7 @@ interface StudioSlideRecord {
   cornerStyle: CornerStyle;
   fontPairing: FontPairingId;
   hoverMode: HoverInteractionMode;
+  motionSettings?: MotionStudioSettings;
   activeDoc: BentoDocumentState | null;
   cards: StudioCard[];
 }
@@ -156,6 +170,7 @@ export interface StudioStickyNote {
 }
 
 export type NodePortSide = 'top' | 'right' | 'bottom' | 'left';
+export type ConnectorTransitionId = 'fade' | 'slide' | 'zoom';
 
 export interface StudioConnector {
   id: string;
@@ -164,6 +179,8 @@ export interface StudioConnector {
   toId: string;
   toPort: NodePortSide;
   label?: string;
+  syncTheme?: boolean;
+  transition?: ConnectorTransitionId;
 }
 
 export interface StudioSnapshot {
@@ -178,6 +195,7 @@ export interface StudioSnapshot {
   cornerStyle: CornerStyle;
   fontPairing: FontPairingId;
   hoverMode: HoverInteractionMode;
+  motionSettings: MotionStudioSettings;
   presetId: string;
   cards: StudioCard[];
   selectedCardIds: string[];
@@ -230,6 +248,7 @@ interface StudioUndoRecord {
   cornerStyle: CornerStyle;
   fontPairing: FontPairingId;
   hoverMode: HoverInteractionMode;
+  motionSettings?: MotionStudioSettings;
   activeDoc: BentoDocumentState | null;
   cards: StudioCard[];
   selectedCardIds: string[];
@@ -265,6 +284,16 @@ const DEFAULT_CARD_STYLE: CellStyleSpec = {
   shadow: null,
 };
 
+function pickCrispTextOnCustomFill(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#111827';
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  const perceived = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return perceived < 0.64 ? '#FFFFFF' : '#111827';
+}
+
 function cloneUndoRecord(rec: StudioUndoRecord): StudioUndoRecord {
   return JSON.parse(JSON.stringify(rec)) as StudioUndoRecord;
 }
@@ -281,6 +310,7 @@ export class WebStudioHost implements IBentoHost {
   private cornerStyle: CornerStyle = 'squircle';
   private fontPairing: FontPairingId = 'swiss';
   private hoverMode: HoverInteractionMode = 'lift';
+  private motionSettings: MotionStudioSettings = { ...DEFAULT_MOTION_SETTINGS };
   private presetId: string;
   private cards: StudioCard[] = [];
   private selectedCardIds: string[] = [];
@@ -366,6 +396,7 @@ export class WebStudioHost implements IBentoHost {
         cornerStyle: this.cornerStyle,
         fontPairing: this.fontPairing,
         hoverMode: this.hoverMode,
+        motionSettings: { ...this.motionSettings },
         activeDoc: this.activeDoc,
         cards: this.cards,
       })
@@ -402,6 +433,7 @@ export class WebStudioHost implements IBentoHost {
       cornerStyle: this.cornerStyle,
       fontPairing: this.fontPairing,
       hoverMode: this.hoverMode,
+      motionSettings: { ...this.motionSettings },
       activeDoc: this.activeDoc,
       cards: this.cards,
       selectedCardIds: this.selectedCardIds,
@@ -429,6 +461,9 @@ export class WebStudioHost implements IBentoHost {
     this.cornerStyle = copy.cornerStyle;
     this.fontPairing = copy.fontPairing;
     this.hoverMode = copy.hoverMode ?? 'lift';
+    this.motionSettings = copy.motionSettings
+      ? { ...DEFAULT_MOTION_SETTINGS, ...copy.motionSettings }
+      : { ...DEFAULT_MOTION_SETTINGS };
     this.presetId = this.detectPresetId(this.canvasWidth, this.canvasHeight);
     this.activeDoc = copy.activeDoc;
     this.cards = copy.cards;
@@ -562,8 +597,23 @@ export class WebStudioHost implements IBentoHost {
           prev?.surfaceTreatment ??
           (this.backdrop !== 'paper' && spec.role !== 'hero' ? 'glass' : 'solid'),
         imageDataUrl: prev?.imageDataUrl,
+        images: prev?.images ? [...prev.images] : undefined,
+        slideshowTransition: prev?.slideshowTransition,
+        slideshowIntervalSec: prev?.slideshowIntervalSec,
         hasScrim: prev?.hasScrim,
-        style: prev?.imageDataUrl ? { ...baseStyle, textColorHex: '#FFFFFF' } : baseStyle,
+        customFillHex: prev?.customFillHex,
+        borderStyle: prev?.borderStyle,
+        shadowDepth: prev?.shadowDepth,
+        textScale: prev?.textScale,
+        style: prev?.imageDataUrl
+          ? { ...baseStyle, textColorHex: '#FFFFFF' }
+          : prev?.customFillHex
+            ? {
+                ...baseStyle,
+                fillHex: prev.customFillHex,
+                textColorHex: pickCrispTextOnCustomFill(prev.customFillHex),
+              }
+            : baseStyle,
       };
     });
 
@@ -702,6 +752,9 @@ export class WebStudioHost implements IBentoHost {
               ...c,
               imageDataUrl:
                 c.imageDataUrl && c.imageDataUrl.length < 180_000 ? c.imageDataUrl : undefined,
+              images: c.images
+                ? c.images.filter((url) => url.length < 180_000).slice(0, 6)
+                : undefined,
             })),
           })),
         };
@@ -880,6 +933,7 @@ export class WebStudioHost implements IBentoHost {
       cornerStyle: this.cornerStyle,
       fontPairing: this.fontPairing,
       hoverMode: this.hoverMode,
+      motionSettings: { ...this.motionSettings },
       presetId: this.presetId,
       cards: [...this.cards],
       selectedCardIds: [...this.selectedCardIds],
@@ -952,6 +1006,7 @@ export class WebStudioHost implements IBentoHost {
     if (this.activeDoc) {
       this.applyDocumentDirectly(this.activeDoc);
     }
+    this.cascadeThemeSyncFromSlideIndex(this.activeSlideIndex);
     this.emitChange(false);
   }
 
@@ -972,6 +1027,7 @@ export class WebStudioHost implements IBentoHost {
         }
       }
     }
+    this.cascadeThemeSyncFromSlideIndex(this.activeSlideIndex);
     this.persistToLocalStorage();
     this.emitChange(false);
   }
@@ -985,12 +1041,14 @@ export class WebStudioHost implements IBentoHost {
         card.surfaceTreatment = 'glass';
       }
     }
+    this.cascadeThemeSyncFromSlideIndex(this.activeSlideIndex);
     this.persistToLocalStorage();
     this.emitChange(false);
   }
 
   public setGrainEnabled(enabled: boolean): void {
     this.grainEnabled = enabled;
+    this.cascadeThemeSyncFromSlideIndex(this.activeSlideIndex);
     this.persistToLocalStorage();
     this.emitChange(false);
   }
@@ -998,6 +1056,7 @@ export class WebStudioHost implements IBentoHost {
   public setCornerStyle(style: CornerStyle): void {
     this.pushUndo();
     this.cornerStyle = style;
+    this.cascadeThemeSyncFromSlideIndex(this.activeSlideIndex);
     this.persistToLocalStorage();
     this.emitChange(false);
   }
@@ -1005,6 +1064,7 @@ export class WebStudioHost implements IBentoHost {
   public setFontPairing(font: FontPairingId): void {
     this.pushUndo();
     this.fontPairing = font;
+    this.cascadeThemeSyncFromSlideIndex(this.activeSlideIndex);
     this.persistToLocalStorage();
     this.emitChange(false);
   }
@@ -1047,6 +1107,7 @@ export class WebStudioHost implements IBentoHost {
     if (this.activeDoc) {
       this.applyDocumentDirectly(this.activeDoc);
     }
+    this.cascadeThemeSyncFromSlideIndex(this.activeSlideIndex);
     this.emitChange(false);
   }
 
@@ -1276,6 +1337,9 @@ export class WebStudioHost implements IBentoHost {
           blockType === 'qr' ||
           blockType === 'kpi' ||
           blockType === 'checklist' ||
+          blockType === 'slideshow' ||
+          blockType === 'compare' ||
+          blockType === 'tags' ||
           !target.text.trim())
       ) {
         if (blockType === 'kpi' && target.text.trim() && target.text.trim().split(/\r?\n/).length < 2) {
@@ -1333,8 +1397,136 @@ export class WebStudioHost implements IBentoHost {
     if (!target) return;
     this.pushUndo();
     target.imageDataUrl = dataUrl;
+    target.images = [dataUrl];
     target.hasScrim = addScrim;
     target.style = { ...target.style, textColorHex: '#FFFFFF' };
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public addCardImages(cardId: string, dataUrls: string[], addScrim = true): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    const valid = dataUrls.filter((u) => typeof u === 'string' && u.length > 0);
+    if (!target || valid.length === 0) return;
+    this.pushUndo();
+    const existing =
+      target.images && target.images.length > 0
+        ? [...target.images]
+        : target.imageDataUrl
+          ? [target.imageDataUrl]
+          : [];
+    const nextImages = [...existing, ...valid].slice(0, 12);
+    target.images = nextImages;
+    target.imageDataUrl = nextImages[0];
+    target.hasScrim = addScrim;
+    if (!target.slideshowTransition) {
+      target.slideshowTransition = 'crossfade';
+    }
+    if (!target.slideshowIntervalSec) {
+      target.slideshowIntervalSec = 3.2;
+    }
+    if (nextImages.length >= 2 && (!target.blockType || target.blockType === 'text')) {
+      target.blockType = 'slideshow';
+    }
+    target.style = { ...target.style, textColorHex: '#FFFFFF' };
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public removeCardImage(cardId: string, index: number): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    const current =
+      target.images && target.images.length > 0
+        ? [...target.images]
+        : target.imageDataUrl
+          ? [target.imageDataUrl]
+          : [];
+    if (index < 0 || index >= current.length) return;
+    this.pushUndo();
+    current.splice(index, 1);
+    if (current.length === 0) {
+      target.images = undefined;
+      target.imageDataUrl = undefined;
+      target.hasScrim = false;
+      if (this.activeDoc) {
+        this.applyDocumentDirectly(this.activeDoc);
+      }
+    } else {
+      target.images = current;
+      target.imageDataUrl = current[0];
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public reorderCardImage(cardId: string, fromIdx: number, toIdx: number): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target || !target.images || target.images.length < 2) return;
+    if (
+      fromIdx < 0 ||
+      fromIdx >= target.images.length ||
+      toIdx < 0 ||
+      toIdx >= target.images.length ||
+      fromIdx === toIdx
+    ) {
+      return;
+    }
+    this.pushUndo();
+    const next = [...target.images];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved!);
+    target.images = next;
+    target.imageDataUrl = next[0];
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public setCardSlideshowSettings(
+    cardId: string,
+    patch: { transition?: SlideshowTransition; intervalSec?: number }
+  ): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    this.pushUndo();
+    if (patch.transition) target.slideshowTransition = patch.transition;
+    if (typeof patch.intervalSec === 'number' && Number.isFinite(patch.intervalSec)) {
+      target.slideshowIntervalSec = Math.max(1.2, Math.min(12, Math.round(patch.intervalSec * 10) / 10));
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public setCardCustomStyle(
+    cardId: string,
+    patch: {
+      customFillHex?: string | null;
+      borderStyle?: CardBorderStyle;
+      shadowDepth?: CardShadowDepth;
+      textScale?: CardTextScale;
+    }
+  ): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    this.pushUndo();
+    if (patch.customFillHex !== undefined) {
+      target.customFillHex = patch.customFillHex;
+      if (patch.customFillHex && /^#[0-9a-fA-F]{6}$/.test(patch.customFillHex)) {
+        target.style = {
+          ...target.style,
+          fillHex: patch.customFillHex.toUpperCase(),
+          textColorHex: target.imageDataUrl
+            ? '#FFFFFF'
+            : pickCrispTextOnCustomFill(patch.customFillHex),
+        };
+      } else if (this.activeDoc) {
+        this.applyDocumentDirectly(this.activeDoc);
+      }
+    }
+    if (patch.borderStyle !== undefined) target.borderStyle = patch.borderStyle;
+    if (patch.shadowDepth !== undefined) target.shadowDepth = patch.shadowDepth;
+    if (patch.textScale !== undefined) target.textScale = patch.textScale;
+    this.persistToLocalStorage();
     this.emitChange(false);
   }
 
@@ -1343,6 +1535,7 @@ export class WebStudioHost implements IBentoHost {
     if (!target) return;
     this.pushUndo();
     target.imageDataUrl = undefined;
+    target.images = undefined;
     target.hasScrim = false;
     if (this.activeDoc) {
       this.applyDocumentDirectly(this.activeDoc);
@@ -1371,7 +1564,14 @@ export class WebStudioHost implements IBentoHost {
       pattern: a.pattern,
       surfaceTreatment: a.surfaceTreatment,
       imageDataUrl: a.imageDataUrl,
+      images: a.images,
+      slideshowTransition: a.slideshowTransition,
+      slideshowIntervalSec: a.slideshowIntervalSec,
       hasScrim: a.hasScrim,
+      customFillHex: a.customFillHex,
+      borderStyle: a.borderStyle,
+      shadowDepth: a.shadowDepth,
+      textScale: a.textScale,
     };
 
     a.text = b.text;
@@ -1383,7 +1583,14 @@ export class WebStudioHost implements IBentoHost {
     a.pattern = b.pattern;
     a.surfaceTreatment = b.surfaceTreatment;
     a.imageDataUrl = b.imageDataUrl;
+    a.images = b.images;
+    a.slideshowTransition = b.slideshowTransition;
+    a.slideshowIntervalSec = b.slideshowIntervalSec;
     a.hasScrim = b.hasScrim;
+    a.customFillHex = b.customFillHex;
+    a.borderStyle = b.borderStyle;
+    a.shadowDepth = b.shadowDepth;
+    a.textScale = b.textScale;
 
     b.text = tmp.text;
     b.kicker = tmp.kicker;
@@ -1394,7 +1601,14 @@ export class WebStudioHost implements IBentoHost {
     b.pattern = tmp.pattern;
     b.surfaceTreatment = tmp.surfaceTreatment;
     b.imageDataUrl = tmp.imageDataUrl;
+    b.images = tmp.images;
+    b.slideshowTransition = tmp.slideshowTransition;
+    b.slideshowIntervalSec = tmp.slideshowIntervalSec;
     b.hasScrim = tmp.hasScrim;
+    b.customFillHex = tmp.customFillHex;
+    b.borderStyle = tmp.borderStyle;
+    b.shadowDepth = tmp.shadowDepth;
+    b.textScale = tmp.textScale;
 
     if (this.activeDoc) {
       this.applyDocumentDirectly(this.activeDoc);
@@ -1464,6 +1678,29 @@ export class WebStudioHost implements IBentoHost {
       supportsCustomGeometry: true,
     });
     void this.applyEntranceAnimations(this.activeDoc.bentoId, spec);
+  }
+
+  public setMotionSettings(
+    patch: Partial<MotionStudioSettings>,
+    triggerReplay = true
+  ): void {
+    this.motionSettings = {
+      ...this.motionSettings,
+      ...patch,
+    };
+    if (triggerReplay && this.motionSettings.style !== 'none') {
+      this.animationRunId += 1;
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public replayMotion(): void {
+    if (this.motionSettings.style === 'none') {
+      this.motionSettings = { ...this.motionSettings, style: 'stagger' };
+    }
+    this.animationRunId += 1;
+    this.emitChange(false);
   }
 
   public resizeActiveSplit(
@@ -1683,6 +1920,9 @@ export class WebStudioHost implements IBentoHost {
     this.cornerStyle = cloned.cornerStyle;
     this.fontPairing = cloned.fontPairing;
     this.hoverMode = cloned.hoverMode ?? 'lift';
+    this.motionSettings = cloned.motionSettings
+      ? { ...DEFAULT_MOTION_SETTINGS, ...cloned.motionSettings }
+      : { ...DEFAULT_MOTION_SETTINGS };
     this.activeDoc = cloned.activeDoc;
     this.cards = cloned.cards;
     this.syncCardSeqFromSlides();
@@ -2013,10 +2253,18 @@ export class WebStudioHost implements IBentoHost {
         );
         this.cards.forEach((dst, idx) => {
           const src = sourceCards[idx];
-          if (src?.imageDataUrl) {
+          if (!src) return;
+          if (src.imageDataUrl) {
             dst.imageDataUrl = src.imageDataUrl;
+            dst.images = src.images ? [...src.images] : [src.imageDataUrl];
+            dst.slideshowTransition = src.slideshowTransition;
+            dst.slideshowIntervalSec = src.slideshowIntervalSec;
             dst.hasScrim = src.hasScrim;
           }
+          if (src.customFillHex) dst.customFillHex = src.customFillHex;
+          if (src.borderStyle) dst.borderStyle = src.borderStyle;
+          if (src.shadowDepth) dst.shadowDepth = src.shadowDepth;
+          if (src.textScale) dst.textScale = src.textScale;
         });
       }
     } else if (sourceCards.length === 1) {
@@ -2295,6 +2543,90 @@ export class WebStudioHost implements IBentoHost {
     this.emitChange(false);
   }
 
+  public updateConnectorSettings(
+    id: string,
+    patch: {
+      label?: string;
+      syncTheme?: boolean;
+      transition?: ConnectorTransitionId;
+    }
+  ): void {
+    const conn = this.connectors.find((c) => c.id === id);
+    if (!conn) return;
+    if (patch.label !== undefined) {
+      const trimmed = patch.label.trim();
+      conn.label = trimmed.length > 0 ? trimmed.slice(0, 48) : undefined;
+    }
+    if (patch.transition !== undefined) {
+      conn.transition = patch.transition;
+    }
+    if (patch.syncTheme !== undefined) {
+      conn.syncTheme = patch.syncTheme;
+      if (patch.syncTheme) {
+        const srcIdx = this.slides.findIndex((s) => s.id === conn.fromId);
+        if (srcIdx >= 0) {
+          this.cascadeThemeSyncFromSlideIndex(srcIdx);
+        }
+      }
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * Smart Functional Node Cascade: walks outgoing `syncTheme: true` connectors from `sourceIndex`
+   * via BFS and automatically propagates Brand Accent, Backdrop, Font Pairing, Corner Style & Grain
+   * to connected downstream Artboards!
+   */
+  private cascadeThemeSyncFromSlideIndex(sourceIndex: number): void {
+    if (sourceIndex < 0 || sourceIndex >= this.slides.length) return;
+    this.syncActiveSlideRecord();
+    const sourceSlide = this.slides[sourceIndex];
+    if (!sourceSlide) return;
+
+    const idToIdx = new Map<string, number>();
+    this.slides.forEach((s, i) => idToIdx.set(s.id, i));
+
+    const visited = new Set<number>([sourceIndex]);
+    const queue: number[] = [sourceIndex];
+
+    while (queue.length > 0) {
+      const curIdx = queue.shift()!;
+      const curSlide = this.slides[curIdx];
+      if (!curSlide) continue;
+
+      for (const conn of this.connectors) {
+        if (!conn.syncTheme || conn.fromId !== curSlide.id) continue;
+        const dstIdx = idToIdx.get(conn.toId);
+        if (dstIdx === undefined || visited.has(dstIdx)) continue;
+        visited.add(dstIdx);
+        queue.push(dstIdx);
+
+        const dst = this.slides[dstIdx]!;
+        dst.brandAccentHex = sourceSlide.brandAccentHex;
+        dst.backdrop = sourceSlide.backdrop;
+        dst.backdropImageUrl = sourceSlide.backdropImageUrl;
+        dst.fontPairing = sourceSlide.fontPairing;
+        dst.canvasBgHex = sourceSlide.canvasBgHex;
+        dst.grainEnabled = sourceSlide.grainEnabled;
+        dst.cornerStyle = sourceSlide.cornerStyle;
+
+        // Re-tint hero cards on downstream boards to match the synced brand accent
+        for (const card of dst.cards) {
+          if (card.role === 'hero' && !card.customFillHex) {
+            card.style = {
+              ...card.style,
+              fillHex: sourceSlide.brandAccentHex,
+              textColorHex: card.imageDataUrl
+                ? '#FFFFFF'
+                : getAutoContrastTextColor(sourceSlide.brandAccentHex, this.isDarkTheme),
+            };
+          }
+        }
+      }
+    }
+  }
+
   public deleteConnector(id: string): void {
     const prevLen = this.connectors.length;
     this.connectors = this.connectors.filter((c) => c.id !== id);
@@ -2446,6 +2778,9 @@ export class WebStudioHost implements IBentoHost {
       cornerStyle: slide.cornerStyle,
       fontPairing: slide.fontPairing,
       hoverMode: slide.hoverMode,
+      motionSettings: slide.motionSettings
+        ? { ...DEFAULT_MOTION_SETTINGS, ...slide.motionSettings }
+        : { ...DEFAULT_MOTION_SETTINGS },
       activeDoc: slide.activeDoc,
       cards: slide.cards.map((c) => ({ ...c, rect: { ...c.rect }, style: { ...c.style } })),
       selectedCardIds: [],
@@ -2560,7 +2895,17 @@ export class WebStudioHost implements IBentoHost {
     for (const card of this.cards) {
       const style = bySlot.get(card.slotId);
       if (!style) continue;
-      card.style = card.imageDataUrl ? { ...style, textColorHex: '#FFFFFF' } : { ...style };
+      if (card.imageDataUrl) {
+        card.style = { ...style, textColorHex: '#FFFFFF' };
+      } else if (card.customFillHex) {
+        card.style = {
+          ...style,
+          fillHex: card.customFillHex,
+          textColorHex: pickCrispTextOnCustomFill(card.customFillHex),
+        };
+      } else {
+        card.style = { ...style };
+      }
     }
 
     this.persistToLocalStorage();

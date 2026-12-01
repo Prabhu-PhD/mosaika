@@ -4,6 +4,61 @@ export type ArtboardBackdropId = 'paper' | 'aurora' | 'dusk' | 'dots' | 'photo';
 export type CornerStyle = 'rounded' | 'squircle';
 export type FontPairingId = 'swiss' | 'editorial' | 'tech' | 'display';
 export type HoverInteractionMode = 'none' | 'lift' | 'tilt' | 'spotlight';
+export type MotionStyleId = 'none' | 'fade' | 'stagger' | 'hero' | 'spring' | 'blur';
+export type MotionSpeedId = 'fast' | 'smooth' | 'cinematic';
+export type MotionOrderId = 'reading' | 'hero-first' | 'center-out';
+export type AmbientMotionId = 'none' | 'aurora' | 'float';
+
+export interface MotionStudioSettings {
+  style: MotionStyleId;
+  speed: MotionSpeedId;
+  staggerMs: number;
+  order: MotionOrderId;
+  ambient: AmbientMotionId;
+}
+
+export const DEFAULT_MOTION_SETTINGS: MotionStudioSettings = {
+  style: 'stagger',
+  speed: 'smooth',
+  staggerMs: 85,
+  order: 'reading',
+  ambient: 'none',
+};
+
+export const MOTION_STYLE_OPTIONS: ReadonlyArray<{ id: MotionStyleId; label: string }> = [
+  { id: 'none', label: 'None' },
+  { id: 'fade', label: 'Fade' },
+  { id: 'stagger', label: 'Rise' },
+  { id: 'hero', label: 'Pop' },
+  { id: 'spring', label: 'Spring' },
+  { id: 'blur', label: 'Blur' },
+];
+
+export const MOTION_SPEED_OPTIONS: ReadonlyArray<{
+  id: MotionSpeedId;
+  label: string;
+  durationSec: number;
+}> = [
+  { id: 'fast', label: 'Fast', durationSec: 0.36 },
+  { id: 'smooth', label: 'Smooth', durationSec: 0.56 },
+  { id: 'cinematic', label: 'Cinematic', durationSec: 0.92 },
+];
+
+export const MOTION_ORDER_OPTIONS: ReadonlyArray<{ id: MotionOrderId; label: string }> = [
+  { id: 'reading', label: 'Reading' },
+  { id: 'hero-first', label: 'Hero 1st' },
+  { id: 'center-out', label: 'Center Out' },
+];
+
+export const AMBIENT_MOTION_OPTIONS: ReadonlyArray<{ id: AmbientMotionId; label: string }> = [
+  { id: 'none', label: 'Off' },
+  { id: 'aurora', label: 'Aurora Drift' },
+  { id: 'float', label: 'Gentle Float' },
+];
+
+export function getMotionDurationSec(speed: MotionSpeedId): number {
+  return MOTION_SPEED_OPTIONS.find((s) => s.id === speed)?.durationSec ?? 0.56;
+}
 export type CardTextAlign = 'tl' | 'bl' | 'center' | 'split';
 export type CardIconId =
   | 'none'

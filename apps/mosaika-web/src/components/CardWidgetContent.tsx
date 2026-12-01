@@ -6,9 +6,11 @@ import {
   computeSparklineGeometry,
   parseChartBlock,
   parseCodeBlock,
+  parseCompareBlock,
   parseProofBlock,
   parseQrBlock,
   parseQuoteBlock,
+  parseTagsBlock,
   resolveChartVariant,
   resolveMockupDevice,
 } from '../widgets.js';
@@ -629,6 +631,170 @@ export function CardWidgetContent({
             {qr.url.replace(/^https?:\/\//, '')}
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (blockType === 'compare') {
+    const cmp = parseCompareBlock(trimmed);
+    const maxVal = Math.max(1, ...cmp.rows.map((r) => r.value));
+    const labelPx = Math.max(11, Math.round(headlineSize * 0.56));
+    return (
+      <div className="flex flex-col justify-between flex-1 w-full gap-3">
+        <div
+          style={{
+            fontFamily: fontSpec.headingFamily,
+            fontSize: `${headlineSize}px`,
+            lineHeight: 1.15,
+            fontWeight: fontSpec.headingWeight,
+            letterSpacing: fontSpec.letterSpacing,
+          }}
+        >
+          {cmp.title}
+        </div>
+        <div className="flex flex-col gap-2.5 w-full">
+          {cmp.rows.map((row, idx) => {
+            const pct = Math.max(6, Math.min(100, Math.round((row.value / maxVal) * 100)));
+            const isLead = idx === 0;
+            return (
+              <div key={idx} className="w-full space-y-1">
+                <div
+                  className="flex items-baseline justify-between gap-2"
+                  style={{ fontSize: `${labelPx}px`, fontWeight: isLead ? 650 : 500 }}
+                >
+                  <span className="truncate">{row.label}</span>
+                  <span className="font-mono tabular-nums opacity-85 shrink-0">{row.display}</span>
+                </div>
+                <div
+                  className="w-full rounded-full overflow-hidden"
+                  style={{
+                    height: `${Math.max(7, Math.round(headlineSize * 0.36))}px`,
+                    backgroundColor: 'rgba(128,128,128,0.16)',
+                  }}
+                >
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: isLead ? accentColor : 'currentColor',
+                      opacity: isLead ? 0.96 : 0.34,
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  if (blockType === 'tags') {
+    const parsed = parseTagsBlock(trimmed);
+    const pillPx = Math.max(10, Math.min(13, Math.round(headlineSize * 0.48)));
+    return (
+      <div className="flex flex-col justify-between flex-1 w-full gap-2 overflow-hidden">
+        <div
+          style={{
+            fontFamily: fontSpec.headingFamily,
+            fontSize: `${Math.min(headlineSize, 26)}px`,
+            lineHeight: 1.14,
+            fontWeight: fontSpec.headingWeight,
+            letterSpacing: fontSpec.letterSpacing,
+          }}
+        >
+          {parsed.title}
+        </div>
+        <div
+          className={`flex flex-wrap gap-1 ${
+            align === 'center' ? 'justify-center' : 'justify-start'
+          }`}
+        >
+          {parsed.tags.map((tag, idx) => (
+            <span
+              key={idx}
+              style={{
+                fontSize: `${pillPx}px`,
+                fontWeight: 550,
+                padding: '3px 8px',
+                borderRadius: '9999px',
+                backgroundColor: idx === 0 ? accentColor : 'rgba(128,128,128,0.16)',
+                color: idx === 0 ? '#FFFFFF' : 'inherit',
+                border: idx === 0 ? 'none' : '1px solid rgba(128,128,128,0.20)',
+                lineHeight: 1.25,
+              }}
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+        {parsed.caption && (
+          <div style={{ fontSize: `${Math.max(10, Math.round(headlineSize * 0.48))}px`, opacity: 0.72 }}>
+            {parsed.caption}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (blockType === 'slideshow') {
+    const mediaCount = card.images?.length ?? (card.imageDataUrl ? 1 : 0);
+    const lines = card.text.split(/\r?\n/);
+    const title = lines[0] ?? 'Photo Slideshow';
+    const sub = lines.slice(1).join(' ');
+    if (mediaCount === 0) {
+      return (
+        <div className="flex flex-col items-center justify-center flex-1 w-full text-center gap-1.5">
+          <div
+            className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: 'rgba(128,128,128,0.16)',
+              border: '1px dashed currentColor',
+            }}
+          >
+            <span className="text-[16px] leading-none opacity-85">+</span>
+          </div>
+          <div
+            style={{
+              fontFamily: fontSpec.headingFamily,
+              fontSize: `${Math.max(13, Math.round(headlineSize * 0.78))}px`,
+              fontWeight: fontSpec.headingWeight,
+              lineHeight: 1.15,
+            }}
+          >
+            {title}
+          </div>
+          <div style={{ fontSize: `${Math.max(10.5, Math.round(headlineSize * 0.48))}px`, opacity: 0.76, lineHeight: 1.3 }}>
+            {sub || 'Upload 2+ photos in the Card panel for a seamless slideshow'}
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-col justify-end flex-1 w-full">
+        <div
+          style={{
+            fontFamily: fontSpec.headingFamily,
+            fontSize: `${Math.max(15, Math.round(headlineSize * 0.88))}px`,
+            fontWeight: fontSpec.headingWeight,
+            lineHeight: 1.18,
+            textShadow: '0 2px 10px rgba(0,0,0,0.45)',
+          }}
+        >
+          {title}
+        </div>
+        {sub && (
+          <div
+            style={{
+              marginTop: '4px',
+              fontSize: `${Math.max(11, Math.round(headlineSize * 0.52))}px`,
+              opacity: 0.86,
+              textShadow: '0 1px 6px rgba(0,0,0,0.45)',
+            }}
+          >
+            {sub}
+          </div>
+        )}
       </div>
     );
   }

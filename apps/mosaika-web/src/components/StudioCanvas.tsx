@@ -12,8 +12,10 @@ import {
   buildSquirclePath,
   computeBackdropPalette,
   getFontPairing,
+  getMotionDurationSec,
 } from '../visualCraft.js';
 import { CardIcon } from './CardIcon.js';
+import { CardSlideshowMedia } from './CardSlideshowMedia.js';
 import { CardWidgetContent } from './CardWidgetContent.js';
 
 export interface StudioCanvasProps {
@@ -24,6 +26,7 @@ export interface StudioCanvasProps {
   onSelectCards: (ids: string[]) => void;
   onUpdateCardText: (cardId: string, text: string) => void;
   onSetCardImage: (cardId: string, dataUrl: string) => void;
+  onAddCardImages?: (cardId: string, dataUrls: string[]) => void;
   onSwapCardContents: (sourceId: string, targetId: string) => void;
   onDeleteCard: (cardId: string) => void;
   onResizeSplit: (
@@ -38,6 +41,7 @@ export interface StudioCanvasProps {
   onDuplicateArtboard: () => void;
   onExportArtboard: () => void;
   embeddedInWhiteboard?: boolean;
+  readOnly?: boolean;
   externalZoom?: number;
   children?: React.ReactNode;
 }
@@ -130,6 +134,7 @@ export function StudioCanvas({
   onSelectCards,
   onUpdateCardText,
   onSetCardImage,
+  onAddCardImages,
   onSwapCardContents,
   onDeleteCard,
   onResizeSplit,
@@ -139,6 +144,7 @@ export function StudioCanvas({
   onDuplicateArtboard,
   onExportArtboard,
   embeddedInWhiteboard = false,
+  readOnly = false,
   externalZoom,
   children,
 }: StudioCanvasProps) {
@@ -289,6 +295,7 @@ export function StudioCanvas({
   };
 
   const handleCardDrop = async (e: React.DragEvent, targetCardId: string) => {
+    if (readOnly) return;
     e.preventDefault();
     e.stopPropagation();
     setDragOverCardId(null);
@@ -300,11 +307,16 @@ export function StudioCanvas({
       return;
     }
 
-    const file = e.dataTransfer.files?.[0];
-    if (!file) return;
-    const dataUrl = await readImageFileAsDataUrl(file);
-    if (dataUrl) {
-      onSetCardImage(targetCardId, dataUrl);
+    const files = Array.from(e.dataTransfer.files ?? []).filter((f) => f.type.startsWith('image/'));
+    if (files.length === 0) return;
+    const urls = (await Promise.all(files.map(readImageFileAsDataUrl))).filter(
+      (u): u is string => Boolean(u)
+    );
+    if (urls.length === 0) return;
+    if (onAddCardImages) {
+      onAddCardImages(targetCardId, urls);
+    } else {
+      onSetCardImage(targetCardId, urls[0]!);
     }
   };
 
@@ -597,6 +609,24 @@ export function StudioCanvas({
                 floodOpacity={isDarkTheme ? '0.42' : '0.09'}
               />
             </filter>
+            <filter id="studio-card-shadow-deep" x="-14%" y="-12%" width="128%" height="136%">
+              <feDropShadow
+                dx="0"
+                dy="18"
+                stdDeviation="22"
+                floodColor="#0F172A"
+                floodOpacity={isDarkTheme ? '0.58' : '0.18'}
+              />
+            </filter>
+            <filter id="studio-card-glow" x="-12%" y="-12%" width="124%" height="124%">
+              <feDropShadow
+                dx="0"
+                dy="0"
+                stdDeviation="10"
+                floodColor={snapshot.brandAccentHex}
+                floodOpacity="0.45"
+              />
+            </filter>
             <linearGradient id="studio-card-scrim" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#000000" stopOpacity="0.06" />
               <stop offset="55%" stopColor="#000000" stopOpacity="0.24" />
@@ -726,9 +756,21 @@ export function StudioCanvas({
             {snapshot.backdrop === 'aurora' ? (
               <>
                 <rect x={0} y={0} width={snapshot.canvasWidth} height={snapshot.canvasHeight} fill={backdropPalette.baseBg} />
-                <rect x={0} y={0} width={snapshot.canvasWidth} height={snapshot.canvasHeight} fill="url(#studio-aurora-a)" />
-                <rect x={0} y={0} width={snapshot.canvasWidth} height={snapshot.canvasHeight} fill="url(#studio-aurora-b)" />
-                <rect x={0} y={0} width={snapshot.canvasWidth} height={snapshot.canvasHeight} fill="url(#studio-aurora-c)" />
+                <g
+                  style={
+                    snapshot.motionSettings?.ambient === 'aurora'
+                      ? {
+                          transformBox: 'fill-box',
+                          transformOrigin: 'center',
+                          animation: 'mosaika-aurora-drift 10s ease-in-out infinite',
+                        }
+                      : undefined
+                  }
+                >
+                  <rect x={0} y={0} width={snapshot.canvasWidth} height={snapshot.canvasHeight} fill="url(#studio-aurora-a)" />
+                  <rect x={0} y={0} width={snapshot.canvasWidth} height={snapshot.canvasHeight} fill="url(#studio-aurora-b)" />
+                  <rect x={0} y={0} width={snapshot.canvasWidth} height={snapshot.canvasHeight} fill="url(#studio-aurora-c)" />
+                </g>
               </>
             ) : snapshot.backdrop === 'dusk' ? (
               <rect x={0} y={0} width={snapshot.canvasWidth} height={snapshot.canvasHeight} fill="url(#studio-dusk-grad)" />
@@ -791,18 +833,102 @@ export function StudioCanvas({
                 ? `url(#studio-grad-${card.id})`
                 : (card.style.fillHex ?? 'none');
 
-            const stroke = isGlass
+            const defaultStroke = isGlass
               ? isDarkTheme
                 ? 'rgba(255, 255, 255, 0.16)'
                 : 'rgba(255, 255, 255, 0.88)'
               : card.style.borderColorHex && card.style.borderWeightPt > 0
                 ? hexToRgba(card.style.borderColorHex, card.style.borderTransparency)
                 : 'none';
+            const borderOverride = card.borderStyle ?? 'default';
+            const stroke =
+              borderOverride === 'none'
+                ? 'none'
+                : borderOverride === 'glow'
+                  ? snapshot.brandAccentHex
+                  : borderOverride === 'hairline'
+                    ? isDarkTheme
+                      ? 'rgba(255,255,255,0.24)'
+                      : 'rgba(15,23,42,0.16)'
+                    : borderOverride === 'dashed'
+                      ? isDarkTheme
+                        ? 'rgba(255,255,255,0.34)'
+                        : 'rgba(15,23,42,0.26)'
+                      : defaultStroke;
 
-            const strokeW = isGlass ? 1.25 : card.style.borderWeightPt;
+            const strokeW =
+              borderOverride === 'none'
+                ? 0
+                : borderOverride === 'glow'
+                  ? 2
+                  : borderOverride === 'hairline'
+                    ? 1.1
+                    : borderOverride === 'dashed'
+                      ? 1.5
+                      : isGlass
+                        ? 1.25
+                        : card.style.borderWeightPt;
+            const isDashedStroke =
+              borderOverride === 'dashed' || (borderOverride === 'default' && card.style.borderDashed);
 
+            const shadowFilter =
+              borderOverride === 'glow'
+                ? 'url(#studio-card-glow)'
+                : card.shadowDepth === 'flat'
+                  ? undefined
+                  : card.shadowDepth === 'floating'
+                    ? 'url(#studio-card-shadow-deep)'
+                    : card.shadowDepth === 'soft' || card.style.shadow
+                      ? 'url(#studio-card-shadow)'
+                      : undefined;
+
+            // Deep Motion Studio calculation (speed, stagger, order, ambient float)
+            const ms = snapshot.motionSettings;
+            const motionOrderList = [...snapshot.cards].sort((a, b) => {
+              if (ms?.order === 'hero-first') {
+                if (a.role === 'hero' && b.role !== 'hero') return -1;
+                if (b.role === 'hero' && a.role !== 'hero') return 1;
+              } else if (ms?.order === 'center-out') {
+                const cx = snapshot.canvasWidth / 2;
+                const cy = snapshot.canvasHeight / 2;
+                const da = Math.hypot(a.rect.left + a.rect.width / 2 - cx, a.rect.top + a.rect.height / 2 - cy);
+                const db = Math.hypot(b.rect.left + b.rect.width / 2 - cx, b.rect.top + b.rect.height / 2 - cy);
+                return da - db;
+              }
+              return a.rect.top - b.rect.top || a.rect.left - b.rect.left;
+            });
+            const motionIdx = motionOrderList.findIndex((c) => c.id === card.id);
             const anim = snapshot.activeAnimation;
             const animIndex = anim ? anim.orderedSlotIds.indexOf(card.slotId) : -1;
+
+            let entranceAnimCss: string | undefined;
+            if ((snapshot.animationRunId > 0 || readOnly) && ms && ms.style !== 'none') {
+              const kfMap: Record<string, string> = {
+                fade: 'mosaika-fade-cascade',
+                stagger: 'mosaika-rise-stagger',
+                hero: 'mosaika-zoom-pop',
+                spring: 'mosaika-spring-pop',
+                blur: 'mosaika-blur-reveal',
+              };
+              const kf = kfMap[ms.style] ?? 'mosaika-rise-stagger';
+              const dur = getMotionDurationSec(ms.speed);
+              const delay = ((Math.max(0, motionIdx) * ms.staggerMs) / 1000).toFixed(2);
+              const ease =
+                ms.style === 'spring'
+                  ? 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+                  : 'cubic-bezier(0.22, 1, 0.36, 1)';
+              entranceAnimCss = `${kf} ${dur}s ${ease} ${delay}s both`;
+            } else if (anim && anim.preset !== 'none' && animIndex >= 0) {
+              entranceAnimCss = `mosaika-${anim.preset} ${anim.durationSec}s cubic-bezier(0.22, 1, 0.36, 1) ${(animIndex * anim.staggerSec).toFixed(2)}s both`;
+            }
+
+            const ambientFloatCss =
+              ms?.ambient === 'float'
+                ? `mosaika-ambient-float ${(4.2 + (motionIdx % 3) * 0.6).toFixed(1)}s ease-in-out ${((motionIdx % 4) * 0.45).toFixed(2)}s infinite`
+                : undefined;
+
+            const combinedAnimation = [entranceAnimCss, ambientFloatCss].filter(Boolean).join(', ');
+
             const hoverMode = snapshot.hoverMode;
             const isHoverActive = isHovered && !isEditing && hoverMode !== 'none';
             const ptr = hoverPointer && hoverPointer.cardId === card.id ? hoverPointer : null;
@@ -823,17 +949,16 @@ export function StudioCanvas({
               transformOrigin: 'center',
               transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
               ...(hoverTransform ? { transform: hoverTransform } : {}),
-              ...(anim && anim.preset !== 'none' && animIndex >= 0
-                ? {
-                    animation: `mosaika-${anim.preset} ${anim.durationSec}s cubic-bezier(0.22, 1, 0.36, 1) ${(animIndex * anim.staggerSec).toFixed(2)}s both`,
-                  }
-                : {}),
+              ...(combinedAnimation ? { animation: combinedAnimation } : {}),
             };
 
-            const headlineSize =
-              card.role === 'hero'
+            const scaleMult =
+              card.textScale === 'sm' ? 0.84 : card.textScale === 'lg' ? 1.18 : 1;
+            const headlineSize = Math.round(
+              (card.role === 'hero'
                 ? Math.max(22, Math.min(42, Math.round(card.rect.width * 0.052)))
-                : Math.max(15, Math.min(24, Math.round(card.rect.width * 0.048)));
+                : Math.max(15, Math.min(24, Math.round(card.rect.width * 0.048)))) * scaleMult
+            );
             const basePadX = Math.max(20, Math.round(card.rect.width * 0.058));
             const basePadY = Math.max(20, Math.round(card.rect.height * 0.072));
             const safePad = computeNotchSafePadding(card, snapshot.cards, basePadX, basePadY);
@@ -872,8 +997,11 @@ export function StudioCanvas({
                   setHoveredCardId((prev) => (prev === card.id ? null : prev));
                   setHoverPointer((prev) => (prev?.cardId === card.id ? null : prev));
                 }}
-                onClick={(e) => handleCardClick(e, card)}
+                onClick={(e) => {
+                  if (!readOnly) handleCardClick(e, card);
+                }}
                 onDoubleClick={(e) => {
+                  if (readOnly) return;
                   e.stopPropagation();
                   onSelectCards([card.id]);
                   setEditingCardId(card.id);
@@ -918,8 +1046,8 @@ export function StudioCanvas({
                     fill={fill}
                     stroke={stroke}
                     strokeWidth={strokeW}
-                    strokeDasharray={card.style.borderDashed ? '6 4' : undefined}
-                    filter={card.style.shadow ? 'url(#studio-card-shadow)' : undefined}
+                    strokeDasharray={isDashedStroke ? '6 4' : undefined}
+                    filter={shadowFilter}
                   />
                 ) : (
                   <rect
@@ -932,8 +1060,8 @@ export function StudioCanvas({
                     fill={fill}
                     stroke={stroke}
                     strokeWidth={strokeW}
-                    strokeDasharray={card.style.borderDashed ? '6 4' : undefined}
-                    filter={card.style.shadow ? 'url(#studio-card-shadow)' : undefined}
+                    strokeDasharray={isDashedStroke ? '6 4' : undefined}
+                    filter={shadowFilter}
                   />
                 )}
 
@@ -963,27 +1091,56 @@ export function StudioCanvas({
                   </g>
                 )}
 
-                {/* Clipped Full-Bleed Photo & Scrim (Mockup cards display photo inside their device bezel instead!) */}
-                {card.imageDataUrl && !isMockup && (
-                  <g clipPath={`url(#studio-clip-${card.id})`} pointerEvents="none">
-                    <image
-                      href={card.imageDataUrl}
+                {/* Clipped Full-Bleed Photo or Multi-Image Seamless Slideshow (Mockup cards render inside device bezel!) */}
+                {!isMockup &&
+                  ((card.images && card.images.length > 1) ||
+                    (card.blockType === 'slideshow' &&
+                      ((card.images && card.images.length > 0) || card.imageDataUrl))) ? (
+                  <g clipPath={`url(#studio-clip-${card.id})`}>
+                    <foreignObject
                       x={card.rect.left}
                       y={card.rect.top}
                       width={card.rect.width}
                       height={card.rect.height}
-                      preserveAspectRatio="xMidYMid slice"
-                    />
-                    {card.hasScrim && (
-                      <rect
+                    >
+                      <CardSlideshowMedia
+                        images={
+                          card.images && card.images.length > 0
+                            ? card.images
+                            : card.imageDataUrl
+                              ? [card.imageDataUrl]
+                              : []
+                        }
+                        transition={card.slideshowTransition ?? 'crossfade'}
+                        intervalSec={card.slideshowIntervalSec ?? 3.2}
+                        hasScrim={card.hasScrim !== false}
+                        showDots={!isEditing}
+                      />
+                    </foreignObject>
+                  </g>
+                ) : (
+                  card.imageDataUrl &&
+                  !isMockup && (
+                    <g clipPath={`url(#studio-clip-${card.id})`} pointerEvents="none">
+                      <image
+                        href={card.imageDataUrl}
                         x={card.rect.left}
                         y={card.rect.top}
                         width={card.rect.width}
                         height={card.rect.height}
-                        fill="url(#studio-card-scrim)"
+                        preserveAspectRatio="xMidYMid slice"
                       />
-                    )}
-                  </g>
+                      {card.hasScrim && (
+                        <rect
+                          x={card.rect.left}
+                          y={card.rect.top}
+                          width={card.rect.width}
+                          height={card.rect.height}
+                          fill="url(#studio-card-scrim)"
+                        />
+                      )}
+                    </g>
+                  )
                 )}
 
                 {/* Card Typography, Kicker, Icon & Live Inline Editor */}
@@ -1136,7 +1293,7 @@ export function StudioCanvas({
                 )}
 
                 {/* Drag-to-Swap Handle Pill (visible cleanly on hover or selection) */}
-                {(isHovered || isSelected) && !isEditing && (
+                {!readOnly && (isHovered || isSelected) && !isEditing && (
                   <foreignObject
                     x={Math.max(8, card.rect.left + card.rect.width - 38 * uiScaleInv)}
                     y={Math.max(8, card.rect.top + 10)}
