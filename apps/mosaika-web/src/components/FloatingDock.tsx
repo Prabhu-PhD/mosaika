@@ -2,6 +2,7 @@ import { formatSeedCode } from '@bento/core';
 import {
   ArrowLeft,
   ArrowRight,
+  Film,
   FlipHorizontal2,
   FlipVertical2,
   Grid3X3,
@@ -18,6 +19,8 @@ export interface FloatingDockProps {
   isDarkTheme: boolean;
   showGridOverlay: boolean;
   previewMode: 'desktop' | 'mobile';
+  timelineOpen?: boolean;
+  onToggleTimeline?: () => void;
   onToggleGrid: () => void;
   onSetPreviewMode: (mode: 'desktop' | 'mobile') => void;
   onAddCard: () => void;
@@ -29,6 +32,8 @@ export function FloatingDock({
   isDarkTheme,
   showGridOverlay,
   previewMode,
+  timelineOpen = false,
+  onToggleTimeline,
   onToggleGrid,
   onSetPreviewMode,
   onAddCard,
@@ -138,6 +143,25 @@ export function FloatingDock({
         <Grid3X3 className="w-3.5 h-3.5" />
         <span className="hidden sm:inline">Grid</span>
       </button>
+
+      {onToggleTimeline && (
+        <button
+          type="button"
+          data-testid="dock-btn-timeline"
+          onClick={onToggleTimeline}
+          title={timelineOpen ? 'Hide Motion Timeline' : 'Open Motion Beat Timeline'}
+          className="h-8 px-2.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+          style={{
+            backgroundColor: timelineOpen
+              ? snapshot.brandAccentHex
+              : 'transparent',
+            color: timelineOpen ? '#FFFFFF' : 'inherit',
+          }}
+        >
+          <Film className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Timeline</span>
+        </button>
+      )}
 
       <span
         className="h-4 w-px mx-0.5"

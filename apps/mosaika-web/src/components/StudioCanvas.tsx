@@ -48,6 +48,10 @@ export interface StudioCanvasProps {
   embeddedInWhiteboard?: boolean;
   readOnly?: boolean;
   externalZoom?: number;
+  /** Optional playhead time in seconds when scrubbing the Bottom Director Timeline */
+  scrubElapsedSec?: number | null;
+  /** Live playback time callback for keeping the Bottom Director Timeline playhead in sync */
+  onPlayheadTick?: (elapsedSec: number) => void;
   children?: React.ReactNode;
 }
 
@@ -151,6 +155,8 @@ export function StudioCanvas({
   embeddedInWhiteboard = false,
   readOnly = false,
   externalZoom,
+  scrubElapsedSec = null,
+  onPlayheadTick,
   children,
 }: StudioCanvasProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -252,31 +258,77 @@ export function StudioCanvas({
     choreographyBeats.length >= 2 &&
     !editingCardId &&
     !draggingGutter &&
+    !snapshot.editingBeatId &&
     (snapshot.motionPlaying || readOnly);
 
+  const isScrubbing =
+    scrubElapsedSec !== null &&
+    scrubElapsedSec !== undefined &&
+    choreographyBeats.length >= 2 &&
+    !shouldRunMorph &&
+    !editingCardId &&
+    !draggingGutter;
+
   const [morphFrame, setMorphFrame] = useState<MorphFrameResult | null>(null);
+  const easing = snapshot.motionSettings.easing ?? 'expo';
+  const cameraMotion = snapshot.motionSettings.cameraMotion ?? 'none';
 
   useEffect(() => {
+    const loopSec = Math.max(3, snapshot.motionSettings.loopDurationSec || 6);
+    if (isScrubbing && scrubElapsedSec !== null) {
+      setMorphFrame(
+        evaluateMorphFrame(
+          choreographyBeats,
+          scrubElapsedSec,
+          loopSec,
+          snapshot.activeDoc,
+          easing,
+          cameraMotion
+        )
+      );
+      return;
+    }
     if (!shouldRunMorph) {
       setMorphFrame(null);
       return;
     }
     let rafId = 0;
     const startTs = performance.now();
-    const loopSec = Math.max(3, snapshot.motionSettings.loopDurationSec || 6);
+    let lastReportTs = 0;
 
     const tick = (now: number) => {
       const elapsedSec = (now - startTs) / 1000;
       setMorphFrame(
-        evaluateMorphFrame(choreographyBeats, elapsedSec, loopSec, snapshot.activeDoc)
+        evaluateMorphFrame(
+          choreographyBeats,
+          elapsedSec,
+          loopSec,
+          snapshot.activeDoc,
+          easing,
+          cameraMotion
+        )
       );
+      if (onPlayheadTick && now - lastReportTs >= 45) {
+        lastReportTs = now;
+        onPlayheadTick(elapsedSec % loopSec);
+      }
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [shouldRunMorph, choreographyBeats, snapshot.motionSettings.loopDurationSec, snapshot.activeDoc]);
+  }, [
+    shouldRunMorph,
+    isScrubbing,
+    scrubElapsedSec,
+    choreographyBeats,
+    snapshot.motionSettings.loopDurationSec,
+    snapshot.activeDoc,
+    easing,
+    cameraMotion,
+    onPlayheadTick,
+  ]);
 
-  const isMorphingLive = Boolean(shouldRunMorph && morphFrame);
+  const isMorphingLive = Boolean((shouldRunMorph || isScrubbing) && morphFrame);
 
   const renderCards = useMemo(() => {
     if (!morphFrame) return snapshot.cards;
@@ -658,6 +710,15 @@ export function StudioCanvas({
           width={frameWidth}
           height={frameHeight}
           className="block w-full h-full"
+          style={
+            morphFrame && (morphFrame.camera.scale !== 1 || morphFrame.camera.tx !== 0 || morphFrame.camera.ty !== 0)
+              ? {
+                  transform: `translate3d(${morphFrame.camera.tx.toFixed(2)}px, ${morphFrame.camera.ty.toFixed(2)}px, 0) scale(${morphFrame.camera.scale.toFixed(4)})`,
+                  transformOrigin: '50% 50%',
+                  willChange: 'transform',
+                }
+              : undefined
+          }
         >
           <defs>
             <filter id="studio-card-shadow" x="-10%" y="-10%" width="120%" height="124%">

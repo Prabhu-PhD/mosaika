@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRightCircle,
+  Clapperboard,
   GripHorizontal,
   LayoutGrid,
   Maximize2,
@@ -34,6 +35,8 @@ export interface SpatialWhiteboardProps {
   rightOffsetPx?: number;
   connectMode?: boolean;
   onExitConnectMode?: () => void;
+  scrubElapsedSec?: number | null;
+  onPlayheadTick?: (elapsedSec: number) => void;
   onSelectCards: (ids: string[]) => void;
   onUpdateCardText: (cardId: string, text: string) => void;
   onSetCardImage: (cardId: string, dataUrl: string) => void;
@@ -238,6 +241,8 @@ export function SpatialWhiteboard({
   rightOffsetPx = 16,
   connectMode = false,
   onExitConnectMode,
+  scrubElapsedSec = null,
+  onPlayheadTick,
   onSelectCards,
   onUpdateCardText,
   onSetCardImage,
@@ -395,6 +400,28 @@ export function SpatialWhiteboard({
     if (fitAllSignal === 0) return;
     fitAllBoards(true);
   }, [fitAllSignal, fitAllBoards]);
+
+  // Live Multi-Scene Infinite Canvas Storyboard Playback (pans smoothly from Scene 01 -> 02 -> 03 -> Loop!)
+  useEffect(() => {
+    if (!snapshot.storyboardPlaying || snapshot.slides.length < 2) return;
+    focusBoard(snapshot.activeSlideIndex, true);
+    const loopMs = Math.max(3000, Math.round((snapshot.motionSettings.loopDurationSec || 6) * 1000));
+    const timer = window.setTimeout(() => {
+      const order = host.getFlowOrderedSlideIndices();
+      if (order.length < 2) return;
+      const curPos = order.indexOf(snapshot.activeSlideIndex);
+      const nextIdx = order[(curPos + 1) % order.length] ?? 0;
+      host.selectSlide(nextIdx);
+    }, loopMs);
+    return () => window.clearTimeout(timer);
+  }, [
+    snapshot.storyboardPlaying,
+    snapshot.activeSlideIndex,
+    snapshot.slides.length,
+    snapshot.motionSettings.loopDurationSec,
+    focusBoard,
+    host,
+  ]);
 
   // All slide snapshots for rendering inactive boards cleanly
   const allBoardSnapshots = useMemo(
@@ -955,6 +982,19 @@ export function SpatialWhiteboard({
                   }}
                 >
                   <GripHorizontal className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                  <span
+                    className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold tabular-nums shrink-0"
+                    style={{
+                      backgroundColor: isActive
+                        ? snapshot.brandAccentHex
+                        : isDarkTheme
+                          ? 'rgba(255,255,255,0.10)'
+                          : 'rgba(15,23,42,0.08)',
+                      color: isActive ? '#FFFFFF' : uiMuted,
+                    }}
+                  >
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
                   <button
                     type="button"
                     data-testid={`board-color-dot-${idx}`}
@@ -1101,6 +1141,8 @@ export function SpatialWhiteboard({
                   previewMode="desktop"
                   embeddedInWhiteboard
                   externalZoom={camera.zoom}
+                  scrubElapsedSec={scrubElapsedSec}
+                  onPlayheadTick={onPlayheadTick}
                   onSelectCards={onSelectCards}
                   onUpdateCardText={onUpdateCardText}
                   onSetCardImage={onSetCardImage}
@@ -1197,6 +1239,58 @@ export function SpatialWhiteboard({
             </div>
           );
         })}
+
+        {/* Inline "+ Add Scene" Storyboard Ghost Card on the Infinite Canvas */}
+        {snapshot.slides.length > 0 && (() => {
+          const lastSlide = snapshot.slides[snapshot.slides.length - 1]!;
+          const ghostX = lastSlide.boardX + lastSlide.canvasWidth + 200;
+          const ghostY = lastSlide.boardY;
+          const ghostW = Math.min(380, Math.max(260, Math.round(lastSlide.canvasWidth * 0.28)));
+          const ghostH = lastSlide.canvasHeight;
+          const labelScale = Math.max(1, Math.min(2.2, 1 / Math.max(0.35, camera.zoom)));
+          return (
+            <button
+              type="button"
+              data-testid="whiteboard-btn-add-scene"
+              onClick={(e) => {
+                e.stopPropagation();
+                host.addConnectedScene();
+                setTimeout(() => focusBoard(snapshot.slides.length, true), 50);
+                onToast(`Added Scene ${String(snapshot.slides.length + 1).padStart(2, '0')} linked to your storyboard.`);
+              }}
+              title="Add next storyboard scene with matching Brand Kit & Flow arrow"
+              className="absolute rounded-2xl flex flex-col items-center justify-center gap-3 cursor-pointer transition-all hover:opacity-100 opacity-75 group/addscene"
+              style={{
+                left: ghostX,
+                top: ghostY,
+                width: ghostW,
+                height: ghostH,
+                border: `2.5px dashed ${isDarkTheme ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.16)'}`,
+                backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.025)' : 'rgba(255,255,255,0.45)',
+                color: uiFg,
+              }}
+            >
+              <div
+                className="flex flex-col items-center gap-2 text-center px-4"
+                style={{ transform: `scale(${labelScale})` }}
+              >
+                <span
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-sm transition-transform group-hover/addscene:scale-110"
+                  style={{
+                    backgroundColor: snapshot.brandAccentHex,
+                    color: '#FFFFFF',
+                  }}
+                >
+                  <Plus className="w-5 h-5" />
+                </span>
+                <span className="text-[13px] font-semibold">Add Scene</span>
+                <span className="text-[10.5px] max-w-[170px] leading-snug" style={{ color: uiMuted }}>
+                  Links Flow &amp; Brand Theme automatically
+                </span>
+              </div>
+            </button>
+          );
+        })()}
 
         {/* Freeform Pastel Sticky Notes on the Infinite Whiteboard */}
         {snapshot.stickyNotes.map((note: StudioStickyNote) => {
@@ -1730,6 +1824,24 @@ export function SpatialWhiteboard({
         </button>
         {snapshot.slides.length > 1 && (
           <>
+            <button
+              type="button"
+              data-testid="btn-tidy-storyboard"
+              onClick={() => {
+                host.autoLinkStoryboard();
+                setTimeout(() => fitAllBoards(true), 40);
+                onToast(`Aligned & linked ${snapshot.slides.length} scenes into a Storyboard.`);
+              }}
+              title="Arrange all boards into a linked 01 → 02 → 03 Storyboard with Theme Sync"
+              className="h-7 px-2 rounded-full inline-flex items-center gap-1 font-semibold cursor-pointer hover:opacity-90"
+              style={{
+                backgroundColor: snapshot.brandAccentHex,
+                color: '#FFFFFF',
+              }}
+            >
+              <Clapperboard className="w-3 h-3" />
+              <span className="hidden xl:inline">Storyboard</span>
+            </button>
             <button
               type="button"
               data-testid="btn-tidy-boards"

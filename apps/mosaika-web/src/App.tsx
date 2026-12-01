@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { ArtboardsPanel } from './components/ArtboardsPanel.js';
+import { DirectorTimeline } from './components/DirectorTimeline.js';
 import { ExportModal } from './components/ExportModal.js';
 import { FloatingDock } from './components/FloatingDock.js';
 import { PresentOverlay } from './components/PresentOverlay.js';
@@ -51,6 +52,9 @@ export function App() {
   const [inspectorMode, setInspectorMode] = useState<InspectorDockMode>('docked');
   const [lastVisibleInspectorMode, setLastVisibleInspectorMode] = useState<'docked' | 'floating'>('docked');
   const [connectMode, setConnectMode] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [playheadSec, setPlayheadSec] = useState(0);
+  const [scrubElapsedSec, setScrubElapsedSec] = useState<number | null>(null);
   const [focusSignal, setFocusSignal] = useState(0);
   const [fitAllSignal, setFitAllSignal] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
@@ -89,6 +93,13 @@ export function App() {
     setHeightInput(String(snapshot.canvasHeight));
   }, [snapshot.canvasWidth, snapshot.canvasHeight]);
 
+  // Auto-open Bottom Director Timeline whenever Motion playback or Beat editing starts
+  useEffect(() => {
+    if (snapshot.motionPlaying || snapshot.editingBeatId) {
+      setTimelineOpen(true);
+    }
+  }, [snapshot.motionPlaying, snapshot.editingBeatId]);
+
   const showToast = useCallback((message: string) => {
     setToast(message);
     setTimeout(() => {
@@ -125,12 +136,17 @@ export function App() {
         setShowGridOverlay((prev) => !prev);
       } else if (e.code === 'Space' && !exportOpen && !templatesOpen && !presentOpen) {
         e.preventDefault();
-        host.randomizeSeed();
+        if (timelineOpen) {
+          setScrubElapsedSec(null);
+          host.toggleMotionPlaying();
+        } else {
+          host.randomizeSeed();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [connectMode, exportOpen, host, presentOpen, templatesOpen]);
+  }, [connectMode, exportOpen, host, presentOpen, templatesOpen, timelineOpen]);
 
   // Global Ctrl+V Clipboard Image Paste into selected card (#17)
   useEffect(() => {
@@ -493,6 +509,8 @@ export function App() {
           rightOffsetPx={inspectorMode === 'floating' ? 320 : 16}
           connectMode={connectMode}
           onExitConnectMode={() => setConnectMode(false)}
+          scrubElapsedSec={scrubElapsedSec}
+          onPlayheadTick={(sec) => setPlayheadSec(sec)}
           onSelectCards={(ids) => host.selectCards(ids)}
           onUpdateCardText={(cardId, text) => host.updateCardText(cardId, text)}
           onSetCardImage={(cardId, dataUrl) => host.setCardImageDataUrl(cardId, dataUrl, true)}
@@ -521,6 +539,8 @@ export function App() {
             isDarkTheme={isDark}
             showGridOverlay={showGridOverlay}
             previewMode={previewMode}
+            timelineOpen={timelineOpen}
+            onToggleTimeline={() => setTimelineOpen((v) => !v)}
             onToggleGrid={() => setShowGridOverlay((v) => !v)}
             onSetPreviewMode={(mode) => setPreviewMode(mode)}
             onAddCard={() => {
@@ -607,6 +627,25 @@ export function App() {
           </div>
         )}
       </main>
+
+      <DirectorTimeline
+        open={timelineOpen && snapshot.cards.length > 0}
+        host={host}
+        snapshot={snapshot}
+        isDarkTheme={isDark}
+        playheadSec={scrubElapsedSec ?? playheadSec}
+        onScrubSec={(sec) => {
+          setScrubElapsedSec(sec);
+          if (sec !== null) setPlayheadSec(sec);
+        }}
+        onClose={() => {
+          setTimelineOpen(false);
+          setScrubElapsedSec(null);
+          if (snapshot.editingBeatId) host.selectMotionBeat(null);
+        }}
+        onOpenExportVideo={() => setExportOpen(true)}
+        onToast={showToast}
+      />
 
       <RemixModal
         open={templatesOpen}

@@ -62,7 +62,13 @@ import {
   type SlideshowTransition,
 } from './cardBlocks.js';
 import { CANVAS_PRESETS, computeArtboardContentRect } from './presets.js';
-import type { MorphBeat } from './bentoMorph.js';
+import {
+  buildBeatFromDoc,
+  buildChoreographyBeats,
+  buildDocWithRatios,
+  extractSplitRatios,
+  type MorphBeat,
+} from './bentoMorph.js';
 import { parseNotesToBentoPlan, type NotesToBentoPlan } from './notesToBento.js';
 import type { ShowcaseCardSeed, StudioShowcase } from './showcases.js';
 import {
@@ -199,7 +205,9 @@ export interface StudioSnapshot {
   hoverMode: HoverInteractionMode;
   motionSettings: MotionStudioSettings;
   customBeats: MorphBeat[];
+  editingBeatId: string | null;
   motionPlaying: boolean;
+  storyboardPlaying: boolean;
   presetId: string;
   cards: StudioCard[];
   selectedCardIds: string[];
@@ -316,8 +324,10 @@ export class WebStudioHost implements IBentoHost {
   private hoverMode: HoverInteractionMode = 'lift';
   private motionSettings: MotionStudioSettings = { ...DEFAULT_MOTION_SETTINGS };
   private customBeats: MorphBeat[] = [];
+  private editingBeatId: string | null = null;
   private beatSeq = 1;
   private motionPlaying = false;
+  private storyboardPlaying = false;
   private presetId: string;
   private cards: StudioCard[] = [];
   private selectedCardIds: string[] = [];
@@ -942,8 +952,14 @@ export class WebStudioHost implements IBentoHost {
       fontPairing: this.fontPairing,
       hoverMode: this.hoverMode,
       motionSettings: { ...this.motionSettings },
-      customBeats: this.customBeats.map((b) => ({ ...b, rectsBySlot: { ...b.rectsBySlot } })),
+      customBeats: this.customBeats.map((b) => ({
+        ...b,
+        rectsBySlot: { ...b.rectsBySlot },
+        splitRatios: b.splitRatios ? { ...b.splitRatios } : undefined,
+      })),
+      editingBeatId: this.editingBeatId,
       motionPlaying: this.motionPlaying,
+      storyboardPlaying: this.storyboardPlaying,
       presetId: this.presetId,
       cards: [...this.cards],
       selectedCardIds: [...this.selectedCardIds],
@@ -1713,6 +1729,26 @@ export class WebStudioHost implements IBentoHost {
       this.motionSettings = { ...this.motionSettings, choreography: 'spotlight' };
     }
     this.motionPlaying = playing;
+    if (playing) {
+      this.editingBeatId = null;
+    } else {
+      this.storyboardPlaying = false;
+    }
+    this.emitChange(false);
+  }
+
+  public setStoryboardPlaying(playing: boolean): void {
+    if (playing) {
+      if (this.motionSettings.choreography === 'off' && this.customBeats.length < 2) {
+        this.motionSettings = { ...this.motionSettings, choreography: 'spotlight' };
+      }
+      this.editingBeatId = null;
+      this.motionPlaying = true;
+      this.storyboardPlaying = true;
+    } else {
+      this.storyboardPlaying = false;
+      this.motionPlaying = false;
+    }
     this.emitChange(false);
   }
 
@@ -1720,37 +1756,131 @@ export class WebStudioHost implements IBentoHost {
     this.setMotionPlaying(!this.motionPlaying);
   }
 
-  public captureMotionBeat(label?: string): MorphBeat | null {
-    if (this.cards.length < 2) return null;
-    const rectsBySlot: Record<string, RectPt> = {};
-    let heroSlotId: string | undefined;
-    for (const c of this.cards) {
-      rectsBySlot[c.slotId] = { ...c.rect };
-      if (c.role === 'hero' && !heroSlotId) heroSlotId = c.slotId;
+  private applySplitRatiosLive(ratios: Record<string, number>): void {
+    if (!this.activeDoc) return;
+    const nextState = buildDocWithRatios(this.activeDoc, ratios);
+    const existingSlots = new Set(this.cards.map((c) => c.slotId));
+    const diff = computeLayoutDiff(this.activeDoc, nextState, existingSlots, {
+      commitUndoEntry: false,
+      supportsCustomGeometry: true,
+    });
+    this.activeDoc = nextState;
+    for (const spec of diff.update) {
+      const card = this.cards.find((c) => c.slotId === spec.slotId);
+      if (card) {
+        card.rect = { ...spec.rect };
+        card.cornerAdjustment = spec.cornerAdjustment;
+        card.shapeKind = spec.shapeKind;
+        card.svgPath = spec.svgPath;
+        card.tags = { ...spec.tags };
+      }
     }
-    const beat: MorphBeat = {
-      id: `beat_user_${this.beatSeq++}`,
-      label: label?.trim() || `Beat ${this.customBeats.length + 1}`,
-      rectsBySlot,
-      heroSlotId,
-    };
+  }
+
+  /**
+   * Direct On-Canvas Keyframing (Jitter / aescripts Bento style):
+   * Clicking any Beat pill on the timeline locks onto that Beat and applies its exact split ratios
+   * to the canvas so dragging card gutters reshapes that Beat live!
+   */
+  public selectMotionBeat(beatId: string | null): void {
+    if (!beatId || !this.activeDoc) {
+      this.editingBeatId = null;
+      this.emitChange(false);
+      return;
+    }
+
+    this.motionPlaying = false;
+    this.storyboardPlaying = false;
+
+    if (this.customBeats.length < 2) {
+      const choreo =
+        this.motionSettings.choreography === 'off' ? 'spotlight' : this.motionSettings.choreography;
+      const generated = buildChoreographyBeats(this.activeDoc, choreo, []);
+      if (generated.length >= 2) {
+        this.customBeats = generated;
+        if (this.motionSettings.choreography === 'off') {
+          this.motionSettings = { ...this.motionSettings, choreography: choreo };
+        }
+      }
+    }
+
+    const target = this.customBeats.find((b) => b.id === beatId);
+    if (!target) {
+      this.editingBeatId = null;
+      this.emitChange(false);
+      return;
+    }
+
+    this.editingBeatId = target.id;
+    if (target.splitRatios) {
+      this.applySplitRatiosLive(target.splitRatios);
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public captureMotionBeat(label?: string): MorphBeat | null {
+    if (this.cards.length < 2 || !this.activeDoc) return null;
+    const beat = buildBeatFromDoc(
+      this.activeDoc,
+      `beat_user_${this.beatSeq++}`,
+      label?.trim() || `Beat ${this.customBeats.length + 1}`
+    );
     this.customBeats = [...this.customBeats.slice(-5), beat];
     if (this.customBeats.length >= 2 && this.motionSettings.choreography === 'off') {
       this.motionSettings = { ...this.motionSettings, choreography: 'morph' };
     }
+    this.editingBeatId = beat.id;
     this.persistToLocalStorage();
     this.emitChange(false);
     return beat;
   }
 
+  public addKeyframedBeat(): MorphBeat | null {
+    if (!this.activeDoc || this.cards.length < 2) return null;
+    if (this.customBeats.length === 0) {
+      const first = buildBeatFromDoc(this.activeDoc, `beat_user_${this.beatSeq++}`, 'Beat 1');
+      this.customBeats = [first];
+    }
+    const baseRatios = extractSplitRatios(this.activeDoc.tree);
+    const splitIds = Object.keys(baseRatios);
+    const nextRatios: Record<string, number> = {};
+    const flip = this.customBeats.length % 2 === 1;
+    splitIds.forEach((nid, i) => {
+      const cur = baseRatios[nid] ?? 0.5;
+      const target = (i % 2 === 0) === flip ? Math.min(0.7, cur + 0.14) : Math.max(0.3, cur - 0.14);
+      nextRatios[nid] = target;
+    });
+    this.applySplitRatiosLive(nextRatios);
+    const created = buildBeatFromDoc(
+      this.activeDoc,
+      `beat_user_${this.beatSeq++}`,
+      `Beat ${this.customBeats.length + 1}`
+    );
+    this.customBeats = [...this.customBeats.slice(-5), created];
+    if (this.motionSettings.choreography === 'off') {
+      this.motionSettings = { ...this.motionSettings, choreography: 'morph' };
+    }
+    this.motionPlaying = false;
+    this.storyboardPlaying = false;
+    this.editingBeatId = created.id;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+    return created;
+  }
+
   public deleteMotionBeat(beatId: string): void {
     this.customBeats = this.customBeats.filter((b) => b.id !== beatId);
+    if (this.editingBeatId === beatId) {
+      this.editingBeatId = null;
+    }
     this.persistToLocalStorage();
     this.emitChange(false);
   }
 
   public clearMotionBeats(): void {
     this.customBeats = [];
+    this.editingBeatId = null;
     this.persistToLocalStorage();
     this.emitChange(false);
   }
@@ -1791,6 +1921,19 @@ export class WebStudioHost implements IBentoHost {
         card.svgPath = spec.svgPath;
         card.tags = { ...spec.tags };
       }
+    }
+
+    if (this.editingBeatId) {
+      const updated = buildBeatFromDoc(nextState, this.editingBeatId, '');
+      this.customBeats = this.customBeats.map((b) =>
+        b.id === this.editingBeatId
+          ? {
+              ...b,
+              rectsBySlot: updated.rectsBySlot,
+              splitRatios: updated.splitRatios,
+            }
+          : b
+      );
     }
 
     if (commit) {
@@ -1984,7 +2127,15 @@ export class WebStudioHost implements IBentoHost {
       ? { ...DEFAULT_MOTION_SETTINGS, ...cloned.motionSettings }
       : { ...DEFAULT_MOTION_SETTINGS };
     this.customBeats = Array.isArray(cloned.customBeats) ? cloned.customBeats : [];
-    this.motionPlaying = false;
+    this.editingBeatId = null;
+    if (this.storyboardPlaying) {
+      if (this.motionSettings.choreography === 'off' && this.customBeats.length < 2) {
+        this.motionSettings = { ...this.motionSettings, choreography: 'spotlight' };
+      }
+      this.motionPlaying = true;
+    } else {
+      this.motionPlaying = false;
+    }
     this.activeDoc = cloned.activeDoc;
     this.cards = cloned.cards;
     this.syncCardSeqFromSlides();
@@ -2233,6 +2384,148 @@ export class WebStudioHost implements IBentoHost {
 
     this.persistToLocalStorage();
     this.emitChange(false);
+  }
+
+  /**
+   * 1-Click Storyboard Auto-Layout & Linking:
+   * Aligns every Artboard into a numbered horizontal Storyboard row and wires smooth
+   * Slide + Theme Sync node connectors from Scene 01 -> 02 -> ... -> N.
+   */
+  public autoLinkStoryboard(): void {
+    this.syncActiveSlideRecord();
+    if (this.slides.length < 2) {
+      this.tidyArtboards('row');
+      return;
+    }
+    this.pushUndo();
+    const gapX = 200;
+    const maxH = this.slides.reduce((acc, s) => Math.max(acc, s.canvasHeight || 900), 900);
+    let cursorX = 0;
+    for (const slide of this.slides) {
+      const h = slide.canvasHeight || 900;
+      const w = slide.canvasWidth || 1440;
+      slide.boardX = cursorX;
+      slide.boardY = Math.round((maxH - h) / 2);
+      cursorX += w + gapX;
+    }
+
+    const boardIds = new Set(this.slides.map((s) => s.id));
+    this.connectors = this.connectors.filter(
+      (c) => !(boardIds.has(c.fromId) && boardIds.has(c.toId))
+    );
+    for (let i = 0; i < this.slides.length - 1; i++) {
+      const from = this.slides[i]!;
+      const to = this.slides[i + 1]!;
+      this.connectors.push({
+        id: `conn_${this.connectorSeq++}`,
+        fromId: from.id,
+        fromPort: 'right',
+        toId: to.id,
+        toPort: 'left',
+        label: 'Slide',
+        syncTheme: true,
+        transition: 'slide',
+      });
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * Spawns a new Artboard scene aligned right beside the last board in the storyboard,
+   * inheriting the Brand System (accent, font, backdrop, motion) and pre-wired with a Flow connector.
+   */
+  public addConnectedScene(): void {
+    this.syncActiveSlideRecord();
+    const prevLast = this.slides[this.slides.length - 1];
+    const prevMotion = { ...this.motionSettings };
+    const nextIdx = this.slides.length;
+    const intentCycle: readonly LayoutIntent[] = [
+      'executive-brief',
+      'kpi-dashboard',
+      'editorial-story',
+      'product-showcase',
+      'comparison',
+    ];
+    const nextIntent = intentCycle[nextIdx % intentCycle.length]!;
+    const rect = computeArtboardContentRect(
+      this.canvasWidth,
+      this.canvasHeight,
+      this.canvasPadding
+    );
+    const seed = nextDeterministicSeed((this.activeDoc?.params.seed ?? 48219) + (nextIdx + 1) * 7919);
+    const count = Math.max(3, Math.min(5, this.activeDoc?.params.count ?? 4));
+    const created = createIntentBentoDocument(rect, nextIntent, {
+      count,
+      gutterPt: this.activeDoc?.params.gutterPt ?? 16,
+      radiusPt: this.activeDoc?.params.radiusPt ?? 20,
+      seed,
+      stylePreset: this.activeDoc?.params.stylePreset ?? 'soft-modern',
+      hierarchyMode: this.activeDoc?.params.hierarchyMode ?? 'hero-accent',
+    });
+
+    if (!created.ok) return;
+    this.pushUndo();
+
+    const sceneNum = String(nextIdx + 1).padStart(2, '0');
+    // Push the new slide record and advance activeSlideIndex BEFORE populating cards
+    // so the previously active Artboard's cards/title are NEVER touched.
+    const placeholderRecord = this.captureCurrentSlideRecord(undefined, `Scene ${sceneNum}`);
+    placeholderRecord.customTitle = true;
+    placeholderRecord.cards = [];
+    placeholderRecord.activeDoc = null;
+    if (prevLast) {
+      placeholderRecord.boardX =
+        (prevLast.boardX ?? 0) + (prevLast.canvasWidth || this.canvasWidth) + 200;
+      placeholderRecord.boardY = prevLast.boardY ?? 0;
+    }
+    this.slides.push(placeholderRecord);
+    this.activeSlideIndex = nextIdx;
+
+    this.cards = [];
+    this.customBeats = [];
+    this.editingBeatId = null;
+    this.motionSettings = {
+      ...prevMotion,
+      choreography: prevMotion.choreography === 'off' ? 'spotlight' : prevMotion.choreography,
+    };
+
+    this.applyCardSeedsToDocument(created.value, [
+      {
+        text: `Scene ${sceneNum}\nDrop screenshots, stats, or headlines to continue your reel.`,
+        kicker: `SCENE ${sceneNum}`,
+        icon: 'sparkles',
+        textAlign: 'bl',
+        surfaceTreatment: 'mesh',
+      },
+      {
+        text: '98.4%\nFluid Motion\nSynced across every artboard',
+        blockType: 'kpi',
+        surfaceTreatment: this.backdrop !== 'paper' ? 'glass' : 'solid',
+      },
+      {
+        text: 'Brand Highlight\nConsistent grid rhythm & palette.',
+        surfaceTreatment: this.backdrop !== 'paper' ? 'glass' : 'solid',
+      },
+    ]);
+
+    this.syncActiveSlideRecord();
+
+    if (prevLast) {
+      this.connectors.push({
+        id: `conn_${this.connectorSeq++}`,
+        fromId: prevLast.id,
+        fromPort: 'right',
+        toId: placeholderRecord.id,
+        toPort: 'left',
+        label: 'Slide',
+        syncTheme: true,
+        transition: 'slide',
+      });
+    }
+
+    this.persistToLocalStorage();
+    this.emitChange(true);
   }
 
   /**

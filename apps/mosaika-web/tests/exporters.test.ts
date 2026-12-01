@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildChoreographyBeats, evaluateMorphFrame } from '../src/bentoMorph.js';
+import {
+  buildChoreographyBeats,
+  evaluateCameraTransform,
+  evaluateMorphFrame,
+} from '../src/bentoMorph.js';
 import {
   buildCellRenderSpecs,
   buildEntranceAnimationSpec,
@@ -838,5 +842,70 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     expect(host.getSnapshot().customBeats).toHaveLength(1);
     host.clearMotionBeats();
     expect(host.getSnapshot().customBeats).toHaveLength(0);
+  });
+
+  it('supports Director Timeline easing curves, seamless looping camera motion, on-canvas beat keyframing, and linked Storyboard scenes', () => {
+    const host = new WebStudioHost({ skipDefaultSeed: false });
+    const doc = host.getSnapshot().activeDoc!;
+    const beats = buildChoreographyBeats(doc, 'spotlight');
+
+    // 1. All 4 easing curves maintain mathematically zero card overlap across 12 frames (even spring/elastic!)
+    for (const easing of ['smooth', 'expo', 'spring', 'elastic'] as const) {
+      for (let step = 0; step < 12; step++) {
+        const frame = evaluateMorphFrame(beats, (step / 12) * 6, 6, doc, easing, 'drift');
+        const rects = Object.values(frame.rectsBySlot);
+        for (let i = 0; i < rects.length; i++) {
+          for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i]!;
+            const b = rects[j]!;
+            const ox = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
+            const oy = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top);
+            expect(ox > 0.5 && oy > 0.5).toBe(false);
+          }
+        }
+      }
+    }
+
+    // 2. Seamless loop camera motion: t=0 and t=1 match cleanly
+    for (const cam of ['none', 'zoom-in', 'zoom-out', 'drift'] as const) {
+      const start = evaluateCameraTransform(cam, 0);
+      const end = evaluateCameraTransform(cam, 1);
+      expect(Math.abs(start.scale - end.scale)).toBeLessThan(0.001);
+      expect(Math.abs(start.tx - end.tx)).toBeLessThan(0.001);
+      expect(Math.abs(start.ty - end.ty)).toBeLessThan(0.001);
+    }
+
+    // 3. Direct on-canvas Beat keyframing: addKeyframedBeat + selectMotionBeat + live split edit
+    const addedBeat = host.addKeyframedBeat();
+    expect(addedBeat).not.toBeNull();
+    expect(host.getSnapshot().customBeats.length).toBe(2);
+    expect(host.getSnapshot().editingBeatId).toBe(addedBeat!.id);
+    expect(addedBeat!.splitRatios).toBeDefined();
+
+    const firstSplitId = Object.keys(addedBeat!.splitRatios!)[0]!;
+    host.resizeActiveSplit(firstSplitId, 0.35, false, true);
+    const updatedBeat = host.getSnapshot().customBeats.find((b) => b.id === addedBeat!.id)!;
+    expect(updatedBeat.splitRatios![firstSplitId]).toBeCloseTo(0.35, 2);
+
+    // 4. Infinite Canvas Storyboard: addConnectedScene + autoLinkStoryboard + Play All Scenes
+    const firstBoardTitleBefore = host.getSnapshot().slides[0]!.title;
+    host.addConnectedScene();
+    host.addConnectedScene();
+    expect(host.getSnapshot().slides.length).toBe(3);
+    expect(host.getSnapshot().slides[0]!.title).toBe(firstBoardTitleBefore);
+    expect(host.getSnapshot().connectors.length).toBeGreaterThanOrEqual(2);
+
+    host.autoLinkStoryboard();
+    const afterLink = host.getSnapshot();
+    expect(afterLink.connectors.length).toBe(2);
+    expect(afterLink.connectors[0]!.syncTheme).toBe(true);
+    expect(afterLink.slides[1]!.boardX).toBeGreaterThan(afterLink.slides[0]!.boardX);
+    expect(afterLink.slides[2]!.boardX).toBeGreaterThan(afterLink.slides[1]!.boardX);
+
+    host.setStoryboardPlaying(true);
+    expect(host.getSnapshot().storyboardPlaying).toBe(true);
+    expect(host.getSnapshot().motionPlaying).toBe(true);
+    host.setStoryboardPlaying(false);
+    expect(host.getSnapshot().storyboardPlaying).toBe(false);
   });
 });

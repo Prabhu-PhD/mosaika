@@ -211,11 +211,27 @@ export async function exportDeckToWebmBlob(
       ctx.drawImage(bgImg, 0, 0, outW, outH);
 
       if (isMorphSlide) {
-        const mf = evaluateMorphFrame(beats, slideElapsed, durationSec, snap.activeDoc);
+        const mf = evaluateMorphFrame(
+          beats,
+          slideElapsed,
+          durationSec,
+          snap.activeDoc,
+          snap.motionSettings?.easing ?? 'expo',
+          snap.motionSettings?.cameraMotion ?? 'none'
+        );
         const fromBeat = beats[mf.beatIndex]!;
         const toBeat = beats[mf.nextBeatIndex]!;
         const fromImg = beatImages[mf.beatIndex]!;
         const toImg = beatImages[mf.nextBeatIndex]!;
+
+        // Apply whole-canvas Camera Motion (Zoom In / Zoom Out / Drift) for Shotreel / Brand Identity feel
+        ctx.save();
+        if (mf.camera.scale !== 1 || mf.camera.tx !== 0 || mf.camera.ty !== 0) {
+          ctx.translate(outW / 2 + mf.camera.tx * sx, outH / 2 + mf.camera.ty * sy);
+          ctx.scale(mf.camera.scale, mf.camera.scale);
+          ctx.translate(-outW / 2, -outH / 2);
+          ctx.drawImage(bgImg, 0, 0, outW, outH);
+        }
 
         orderedCards.forEach((card) => {
           const liveRect = mf.rectsBySlot[card.slotId] ?? card.rect;
@@ -303,6 +319,7 @@ export async function exportDeckToWebmBlob(
           ctx.fillRect(0, 0, outW, outH);
           ctx.restore();
         }
+        ctx.restore();
       } else {
         const fullImg = beatImages[0]!;
         orderedCards.forEach((card, idx) => {
