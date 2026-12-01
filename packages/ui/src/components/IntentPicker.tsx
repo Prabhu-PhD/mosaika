@@ -12,10 +12,10 @@ function IntentGlyph({
   active: boolean;
   large?: boolean;
 }) {
-  const heroFill = active ? 'var(--bento-fg)' : 'var(--bento-fg)';
+  const heroFill = 'var(--bento-fg)';
   const heroOpacity = active ? 0.92 : 0.72;
   const subFill = 'var(--bento-fg)';
-  const subOpacity = active ? 0.22 : 0.16;
+  const subOpacity = active ? 0.16 : 0.12;
   const strokeColor = 'var(--bento-border-strong)';
   const sizeClass = large ? 'h-[40px] w-[68px]' : 'h-3.5 w-5 shrink-0';
 
@@ -23,97 +23,97 @@ function IntentGlyph({
     case 'executive-brief':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="15" height="17" rx="1" fill={heroFill} opacity={heroOpacity} />
-          <rect x="17.5" y="0.5" width="10" height="5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="17.5" y="6.5" width="10" height="5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="17.5" y="12.5" width="10" height="5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="15" height="17" rx="1.6" fill={heroFill} opacity={heroOpacity} />
+          <rect x="17.5" y="0.5" width="10" height="5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="17.5" y="6.5" width="10" height="5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="17.5" y="12.5" width="10" height="5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
     case 'editorial-story':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="17.5" height="10.5" rx="0.5" fill={heroFill} opacity={heroOpacity} />
-          <rect x="0.5" y="12.5" width="8" height="5" rx="0.5" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="10" y="12.5" width="8" height="5" rx="0.5" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="19.5" y="0.5" width="8" height="8" rx="0.5" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="19.5" y="10" width="8" height="7.5" rx="0.5" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="17.5" height="10.5" rx="1.2" fill={heroFill} opacity={heroOpacity} />
+          <rect x="0.5" y="12.5" width="8" height="5" rx="1" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="10" y="12.5" width="8" height="5" rx="1" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="19.5" y="0.5" width="8" height="8" rx="1" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="19.5" y="10" width="8" height="7.5" rx="1" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
     case 'kpi-dashboard':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="8" height="5.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="10" y="0.5" width="8" height="5.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="19.5" y="0.5" width="8" height="5.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="0.5" y="7.5" width="17.5" height="10" rx="1" fill={heroFill} opacity={heroOpacity} />
-          <rect x="19.5" y="7.5" width="8" height="10" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="8" height="5.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="10" y="0.5" width="8" height="5.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="19.5" y="0.5" width="8" height="5.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="7.5" width="17.5" height="10" rx="1.4" fill={heroFill} opacity={heroOpacity} />
+          <rect x="19.5" y="7.5" width="8" height="10" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
     case 'product-showcase':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="6" height="8" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="0.5" y="9.5" width="6" height="8" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="8" y="0.5" width="12" height="17" rx="1" fill={heroFill} opacity={heroOpacity} />
-          <rect x="21.5" y="0.5" width="6" height="8" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="21.5" y="9.5" width="6" height="8" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="6" height="8" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="9.5" width="6" height="8" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="8" y="0.5" width="12" height="17" rx="1.4" fill={heroFill} opacity={heroOpacity} />
+          <rect x="21.5" y="0.5" width="6" height="8" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="21.5" y="9.5" width="6" height="8" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
     case 'comparison':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="12.5" height="10" rx="0.8" fill={heroFill} opacity={heroOpacity * 0.8} />
-          <rect x="0.5" y="12" width="12.5" height="5.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="15" y="0.5" width="12.5" height="10" rx="0.8" fill={heroFill} opacity={heroOpacity * 0.8} />
-          <rect x="15" y="12" width="12.5" height="5.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="12.5" height="10" rx="1.2" fill={heroFill} opacity={heroOpacity * 0.8} />
+          <rect x="0.5" y="12" width="12.5" height="5.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="15" y="0.5" width="12.5" height="10" rx="1.2" fill={heroFill} opacity={heroOpacity * 0.8} />
+          <rect x="15" y="12" width="12.5" height="5.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
     case 'matrix-grid':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="6.2" height="5.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="7.4" y="0.5" width="6.2" height="5.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="14.3" y="0.5" width="13.2" height="5.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="0.5" y="6.4" width="6.2" height="5.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="7.4" y="6.4" width="13.2" height="5.2" fill={heroFill} opacity={heroOpacity} />
-          <rect x="21.3" y="6.4" width="6.2" height="5.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="0.5" y="12.3" width="13.2" height="5.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="14.3" y="12.3" width="6.2" height="5.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="21.3" y="12.3" width="6.2" height="5.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="6.2" height="5.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="7.4" y="0.5" width="6.2" height="5.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="14.3" y="0.5" width="13.2" height="5.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="6.4" width="6.2" height="5.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="7.4" y="6.4" width="13.2" height="5.2" rx="0.8" fill={heroFill} opacity={heroOpacity} />
+          <rect x="21.3" y="6.4" width="6.2" height="5.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="12.3" width="13.2" height="5.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="14.3" y="12.3" width="6.2" height="5.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="21.3" y="12.3" width="6.2" height="5.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
     case 'brand-collage':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="8" height="10.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="0.5" y="12.3" width="8" height="5.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="10" y="0.5" width="8" height="4.8" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="10" y="6.6" width="8" height="5.2" rx="0.8" fill={heroFill} opacity={heroOpacity} />
-          <rect x="10" y="13.1" width="8" height="4.4" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="19.5" y="0.5" width="8" height="6.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="19.5" y="8" width="8" height="9.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="8" height="10.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="12.3" width="8" height="5.2" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="10" y="0.5" width="8" height="4.8" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="10" y="6.6" width="8" height="5.2" rx="1.2" fill={heroFill} opacity={heroOpacity} />
+          <rect x="10" y="13.1" width="8" height="4.4" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="19.5" y="0.5" width="8" height="6.2" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="19.5" y="8" width="8" height="9.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
     case 'creative':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="16.2" height="17" rx="1" fill={heroFill} opacity={heroOpacity} />
-          <rect x="18.2" y="0.5" width="9.3" height="10" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="18.2" y="12" width="5.2" height="5.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="24.6" y="12" width="2.9" height="2.4" rx="0.5" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="24.6" y="15.2" width="2.9" height="2.3" rx="0.5" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="16.2" height="17" rx="1.4" fill={heroFill} opacity={heroOpacity} />
+          <rect x="18.2" y="0.5" width="9.3" height="10" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="18.2" y="12" width="5.2" height="5.5" rx="1" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="24.6" y="12" width="2.9" height="2.4" rx="0.6" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="24.6" y="15.2" width="2.9" height="2.3" rx="0.6" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
     case 'experimental':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="3.5" height="17" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="5" y="0.5" width="13.2" height="11.4" fill={heroFill} opacity={heroOpacity} />
-          <rect x="5" y="12.9" width="13.2" height="4.6" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="19.2" y="0.5" width="8.3" height="6.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="19.2" y="8.3" width="3.8" height="4.3" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="24" y="8.3" width="3.5" height="9.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="19.2" y="13.6" width="3.8" height="3.9" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="3.5" height="17" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="5" y="0.5" width="13.2" height="11.4" rx="1" fill={heroFill} opacity={heroOpacity} />
+          <rect x="5" y="12.9" width="13.2" height="4.6" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="19.2" y="0.5" width="8.3" height="6.8" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="19.2" y="8.3" width="3.8" height="4.3" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="24" y="8.3" width="3.5" height="9.2" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="19.2" y="13.6" width="3.8" height="3.9" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
     case 'sculpted':
@@ -139,11 +139,11 @@ function IntentGlyph({
     case 'freeform':
       return (
         <svg viewBox="0 0 28 18" className={sizeClass} aria-hidden="true">
-          <rect x="0.5" y="0.5" width="11" height="10" rx="0.8" fill={heroFill} opacity={heroOpacity} />
-          <rect x="13" y="0.5" width="14.5" height="6" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="13" y="8" width="6.5" height="9.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="21" y="8" width="6.5" height="9.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
-          <rect x="0.5" y="12" width="11" height="5.5" rx="0.8" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="0.5" width="11" height="10" rx="1.2" fill={heroFill} opacity={heroOpacity} />
+          <rect x="13" y="0.5" width="14.5" height="6" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="13" y="8" width="6.5" height="9.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="21" y="8" width="6.5" height="9.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
+          <rect x="0.5" y="12" width="11" height="5.5" rx="1.2" fill={subFill} opacity={subOpacity} stroke={strokeColor} strokeWidth="0.4" />
         </svg>
       );
   }
@@ -157,10 +157,9 @@ export interface IntentGridProps {
 
 export function IntentGrid({ value, onChange, variant = 'compact' }: IntentGridProps) {
   if (variant === 'gallery') {
-    // InfoGen GalleryView card language: sharp 0px corners, recessed #F4F5F4 thumbnail well, crisp 1px rule
     return (
       <div
-        className="grid grid-cols-2 gap-1.5"
+        className="grid grid-cols-2 gap-2"
         role="radiogroup"
         aria-label="Layout Intent"
         data-testid="intent-picker-grid"
@@ -176,20 +175,20 @@ export function IntentGrid({ value, onChange, variant = 'compact' }: IntentGridP
               data-testid={`intent-option-${item.id}`}
               title={item.description}
               onClick={() => onChange(item.id)}
-              className={`flex flex-col items-start gap-1 border bg-[var(--bento-bg)] p-1.5 text-left transition-colors ${
+              className={`flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border bg-[var(--bento-bg)] p-2 text-left transition-all ${
                 active
-                  ? 'border-[var(--bento-fg)] shadow-[inset_0_0_0_1px_var(--bento-fg)]'
-                  : 'border-[var(--bento-border)] hover:border-[var(--bento-border-strong)]'
+                  ? 'border-[var(--bento-fg)] ring-1 ring-[var(--bento-fg)] shadow-xs'
+                  : 'border-[var(--bento-border)] hover:border-[var(--bento-border-strong)] hover:bg-[var(--bento-well-subtle)]'
               }`}
             >
-              <div className="flex h-[54px] w-full items-center justify-center rounded-[2px] bg-[var(--bento-well)]">
+              <div className="flex h-[54px] w-full items-center justify-center rounded-lg bg-[var(--bento-well)]">
                 <IntentGlyph intent={item.id} active={active} large />
               </div>
-              <div className="w-full min-w-0">
+              <div className="w-full min-w-0 px-0.5">
                 <div className="truncate text-[11.5px] font-semibold leading-tight text-[var(--bento-fg)]">
                   {item.label}
                 </div>
-                <div className="truncate text-[10px] leading-tight text-[var(--bento-fg-muted)]">
+                <div className="mt-0.5 truncate text-[10px] leading-tight text-[var(--bento-fg-muted)]">
                   {item.shortCaption} · {item.recommendedParams.count}
                 </div>
               </div>
@@ -202,7 +201,7 @@ export function IntentGrid({ value, onChange, variant = 'compact' }: IntentGridP
 
   return (
     <div
-      className="grid grid-cols-2 gap-1"
+      className="grid grid-cols-2 gap-1.5"
       role="radiogroup"
       aria-label="Layout Intent"
       data-testid="intent-picker-grid"
@@ -218,9 +217,9 @@ export function IntentGrid({ value, onChange, variant = 'compact' }: IntentGridP
             data-testid={`intent-option-${item.id}`}
             title={item.description}
             onClick={() => onChange(item.id)}
-            className={`flex items-center gap-2 border bg-[var(--bento-bg)] px-2 py-1.5 text-left transition-colors ${
+            className={`flex cursor-pointer items-center gap-2 rounded-xl border bg-[var(--bento-bg)] px-2.5 py-2 text-left transition-all ${
               active
-                ? 'border-[var(--bento-fg)] shadow-[inset_0_0_0_1px_var(--bento-fg)]'
+                ? 'border-[var(--bento-fg)] ring-1 ring-[var(--bento-fg)] shadow-xs'
                 : 'border-[var(--bento-border)] hover:border-[var(--bento-border-strong)] hover:bg-[var(--bento-well)]'
             }`}
           >
@@ -262,10 +261,10 @@ export function IntentBar({
 
   return (
     <section
-      className="border-b border-[var(--bento-border)] bg-[var(--bento-bg)] px-3 py-1.5"
+      className="border-b border-[var(--bento-border)] bg-[var(--bento-bg)] px-3.5 py-2"
       aria-label="Active Layout Intent and Library"
     >
-      <div className="flex min-w-0 items-center justify-between gap-1">
+      <div className="flex min-w-0 items-center justify-between gap-1.5">
         {onToggleLibrary && (
           <button
             type="button"
@@ -276,13 +275,13 @@ export function IntentBar({
             aria-pressed={isLibraryOpen}
             title="Browse 144 curated Mosaika layouts"
             data-testid="btn-toggle-library"
-            className={`flex h-[26px] shrink-0 items-center gap-1 rounded-[2px] border px-1.5 text-[10.5px] font-semibold transition-colors ${
+            className={`flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
               isLibraryOpen
-                ? 'border-[var(--bento-fg)] bg-[var(--bento-fg)] text-[var(--bento-accent-fg)]'
-                : 'border-[var(--bento-border-strong)] bg-[var(--bento-bg)] text-[var(--bento-fg)] hover:bg-[var(--bento-well)]'
+                ? 'border-[var(--bento-fg)] bg-[var(--bento-fg)] text-[var(--bento-accent-fg)] shadow-xs'
+                : 'border-[var(--bento-border)] bg-[var(--bento-well)] text-[var(--bento-fg)] hover:bg-[var(--bento-hover)]'
             }`}
           >
-            <LayoutTemplate className="h-3 w-3 shrink-0" />
+            <LayoutTemplate className="h-3.5 w-3.5 shrink-0" />
             <span>Library</span>
           </button>
         )}
@@ -297,16 +296,16 @@ export function IntentBar({
           }}
           data-testid="btn-toggle-intent-picker"
           aria-expanded={open && !isLibraryOpen}
-          className="flex h-[26px] min-w-0 flex-1 items-center justify-between gap-1 rounded-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] px-1.5 text-left transition-colors hover:bg-[var(--bento-well)]"
+          className="flex h-[30px] min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-[var(--bento-border)] bg-[var(--bento-well)] px-2.5 text-left transition-colors hover:bg-[var(--bento-hover)]"
         >
-          <span className="flex min-w-0 items-center gap-1">
+          <span className="flex min-w-0 items-center gap-1.5">
             <IntentGlyph intent={current.id} active />
-            <span className="truncate text-[10.5px] font-semibold text-[var(--bento-fg)]">
+            <span className="truncate text-[11.5px] font-semibold text-[var(--bento-fg)]">
               {current.label}
             </span>
           </span>
           <ChevronDown
-            className={`h-3 w-3 shrink-0 text-[var(--bento-fg-muted)] transition-transform ${
+            className={`h-3.5 w-3.5 shrink-0 text-[var(--bento-fg-muted)] transition-transform ${
               open && !isLibraryOpen ? 'rotate-180' : ''
             }`}
           />
@@ -318,7 +317,7 @@ export function IntentBar({
             onClick={onMatchStyle}
             data-testid="btn-match-intent-style"
             title={`Apply ${current.label}'s recommended surface preset & hierarchy`}
-            className="flex h-[26px] shrink-0 items-center rounded-[2px] border border-[var(--bento-fg)] bg-[var(--bento-bg)] px-1.5 text-[10px] font-semibold text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-fg)] hover:text-[var(--bento-accent-fg)]"
+            className="flex h-[30px] shrink-0 cursor-pointer items-center rounded-lg bg-[var(--bento-fg)] px-2.5 text-[10.5px] font-semibold text-[var(--bento-accent-fg)] transition-opacity hover:opacity-90"
           >
             Match
           </button>
@@ -326,7 +325,7 @@ export function IntentBar({
       </div>
 
       {open && !isLibraryOpen && (
-        <div className="mt-2">
+        <div className="mt-2.5">
           <IntentGrid
             value={value}
             variant="compact"

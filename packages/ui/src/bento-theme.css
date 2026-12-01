@@ -1,55 +1,67 @@
-/* Project Bento Taskpane Design System — InfoGen Crisp Fluent Swiss Mode */
+/* Mosaika Taskpane Design System — Calm Modern Studio (1:1 with Mosaika Web Studio) */
 .bento-pane[data-bento-theme='light'],
 .bento-pane {
   --bento-bg: #ffffff;
   --bento-surface: #ffffff;
-  --bento-well: #f4f5f4;
-  --bento-border: #dadddb;
-  --bento-border-strong: #b9bdbb;
-  --bento-fg: #1b1d1e;
-  --bento-fg-muted: #5b6164;
-  --bento-hover: #f4f5f4;
-  --bento-accent: #1b1d1e;
+  --bento-well: #f4f5f8;
+  --bento-well-subtle: #f8f9fb;
+  --bento-border: rgba(15, 23, 42, 0.08);
+  --bento-border-strong: rgba(15, 23, 42, 0.14);
+  --bento-fg: #18181b;
+  --bento-fg-muted: #64748b;
+  --bento-hover: #eceef3;
+  --bento-accent: #18181b;
   --bento-accent-fg: #ffffff;
-  --bento-accent-soft: #ebebea;
-  --bento-danger: #a32a1e;
-  --bento-warn-bg: #fff4de;
-  --bento-warn-border: #c98a1a;
-  --bento-warn-text: #4a3000;
-  --bento-track: #dadddb;
-  --bento-radius: 2px;
-  font-family: 'Segoe UI', -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --bento-accent-soft: #eef0f5;
+  --bento-pill-active: #ffffff;
+  --bento-pill-shadow: 0 1px 3px rgba(15, 23, 42, 0.1), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  --bento-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --bento-danger: #dc2626;
+  --bento-danger-bg: #fef2f2;
+  --bento-warn-bg: #fffbeb;
+  --bento-warn-border: #f59e0b;
+  --bento-warn-text: #92400e;
+  --bento-track: rgba(100, 116, 139, 0.22);
+  --bento-radius: 10px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .bento-pane[data-bento-theme='dark'] {
-  --bento-bg: #111313;
-  --bento-surface: #171a1a;
-  --bento-well: #0d0f0f;
-  --bento-border: #2b302e;
-  --bento-border-strong: #434b48;
-  --bento-fg: #e6e9e7;
-  --bento-fg-muted: #9da4a1;
-  --bento-hover: #1e2221;
-  --bento-accent: #e6e9e7;
-  --bento-accent-fg: #111313;
-  --bento-accent-soft: #232827;
-  --bento-danger: #e05a4b;
-  --bento-warn-bg: #2a210e;
-  --bento-warn-border: #c98a1a;
-  --bento-warn-text: #fde6b0;
-  --bento-track: #2b302e;
-  --bento-radius: 2px;
-  font-family: 'Segoe UI', -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --bento-bg: #111216;
+  --bento-surface: #181a20;
+  --bento-well: #181a20;
+  --bento-well-subtle: #14161b;
+  --bento-border: rgba(255, 255, 255, 0.08);
+  --bento-border-strong: rgba(255, 255, 255, 0.15);
+  --bento-fg: #f4f4f5;
+  --bento-fg-muted: #9ca3af;
+  --bento-hover: #23262f;
+  --bento-accent: #f4f4f5;
+  --bento-accent-fg: #111216;
+  --bento-accent-soft: #22252e;
+  --bento-pill-active: #262934;
+  --bento-pill-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --bento-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --bento-danger: #f87171;
+  --bento-danger-bg: rgba(220, 38, 38, 0.14);
+  --bento-warn-bg: rgba(245, 158, 11, 0.12);
+  --bento-warn-border: rgba(245, 158, 11, 0.45);
+  --bento-warn-text: #fcd34d;
+  --bento-track: rgba(156, 163, 175, 0.24);
+  --bento-radius: 10px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Monochrome architectural range slider */
+/* Calm minimalist range slider (matches Mosaika Web Studio .studio-range) */
 .bento-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 3px;
-  border-radius: 1px;
+  height: 4px;
+  border-radius: 9999px;
   background: linear-gradient(
     to right,
     var(--bento-fg) 0%,
@@ -59,75 +71,106 @@
   );
   outline: none;
   cursor: pointer;
+  transition: opacity 0.15s ease;
 }
 
 .bento-slider:disabled {
   background: var(--bento-track);
+  cursor: not-allowed;
 }
 
 .bento-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 1px;
-  background: var(--bento-bg);
-  border: 2px solid var(--bento-fg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
-  transition: transform 0.1s ease, background-color 0.1s ease;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--bento-fg);
+  border: 2px solid var(--bento-bg);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 .bento-slider:hover:not(:disabled)::-webkit-slider-thumb {
-  transform: scale(1.1);
+  transform: scale(1.12);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.32);
 }
 
 .bento-slider:active:not(:disabled)::-webkit-slider-thumb {
-  background: var(--bento-fg);
+  transform: scale(1.16);
 }
 
 .bento-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 1px;
-  background: var(--bento-bg);
-  border: 2px solid var(--bento-fg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--bento-fg);
+  border: 2px solid var(--bento-bg);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+  transition: transform 0.12s ease;
 }
 
-/* InfoGen-style crisp segmented control (1px solid --bento-fg, 0px radius) */
+/* Soft rounded pill-well segmented control (matches Mosaika Web Studio) */
 .bento-segmented {
   display: grid;
   width: 100%;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--bento-well);
+  border: 1px solid var(--bento-border);
 }
 
 .bento-seg-btn {
   height: 26px;
-  background: var(--bento-bg);
-  border: 1px solid var(--bento-fg);
-  border-right: 0;
-  color: var(--bento-fg);
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--bento-fg-muted);
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.1s ease, color 0.1s ease;
-}
-
-.bento-seg-btn:last-child {
-  border-right: 1px solid var(--bento-fg);
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .bento-seg-btn:hover:not(:disabled):not(.is-active):not([data-active='true']) {
-  background: var(--bento-well);
+  color: var(--bento-fg);
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.bento-pane[data-bento-theme='dark'] .bento-seg-btn:hover:not(:disabled):not(.is-active):not([data-active='true']) {
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .bento-seg-btn.is-active,
 .bento-seg-btn[data-active='true'] {
-  background: var(--bento-fg);
-  color: var(--bento-accent-fg);
+  background: var(--bento-pill-active);
+  color: var(--bento-fg);
   font-weight: 600;
+  box-shadow: var(--bento-pill-shadow);
 }
 
 .bento-seg-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+/* Refined minimalist scrollbar inside the task pane */
+.bento-pane ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.bento-pane ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bento-pane ::-webkit-scrollbar-thumb {
+  background: var(--bento-border-strong);
+  border-radius: 9999px;
+}
+
+.bento-pane ::-webkit-scrollbar-thumb:hover {
+  background: var(--bento-fg-muted);
 }
 
 /* Smooth 3s toast auto-dismiss progress hairline */

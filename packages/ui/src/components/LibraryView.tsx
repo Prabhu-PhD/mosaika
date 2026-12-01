@@ -59,7 +59,7 @@ function TemplateSwatch({
   const actualGutterPx = template.params.gutterPt * scale;
   const desiredGutterPx = isZeroGutter ? 0 : 2.6;
   const halfTrim = Math.max(0, (desiredGutterPx - actualGutterPx) / 2);
-  const rx = isZeroGutter ? 0 : Math.min(2.2, Math.max(1, template.params.radiusPt * scale * 1.1));
+  const rx = isZeroGutter ? 0 : Math.min(2.5, Math.max(1.2, template.params.radiusPt * scale * 1.1));
 
   return (
     <button
@@ -69,7 +69,7 @@ function TemplateSwatch({
       aria-label={`${template.name}, ${template.params.count} cards`}
       data-testid={`library-template-${template.id}`}
       onClick={() => onSelect(template)}
-      className="group relative flex h-[56px] w-full items-center justify-center overflow-hidden rounded-[2px] border border-[var(--bento-border)] bg-[var(--bento-bg)] p-0 transition-all hover:z-10 hover:border-[var(--bento-fg)] hover:shadow-[0_0_0_1px_var(--bento-fg)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--bento-fg)] disabled:cursor-not-allowed disabled:opacity-45"
+      className="group relative flex h-[56px] w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-[var(--bento-border)] bg-[var(--bento-bg)] p-0 transition-all hover:z-10 hover:border-[var(--bento-fg)] hover:ring-1 hover:ring-[var(--bento-fg)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--bento-fg)] disabled:cursor-not-allowed disabled:opacity-45"
     >
       <svg viewBox={`0 0 ${viewW} ${viewH}`} className="h-full w-full" aria-hidden="true">
         {cells.map((cell) => {
@@ -86,7 +86,7 @@ function TemplateSwatch({
                 d={cell.svgPath}
                 transform={`translate(${rawX} ${rawY}) scale(${scale})`}
                 fill="var(--bento-fg)"
-                fillOpacity={0.13}
+                fillOpacity={0.12}
                 stroke={isZeroGutter ? 'var(--bento-bg)' : 'var(--bento-border-strong)'}
                 strokeWidth={0.65}
                 vectorEffect="non-scaling-stroke"
@@ -120,7 +120,7 @@ function TemplateSwatch({
               height={h}
               rx={rx}
               fill="var(--bento-fg)"
-              fillOpacity={0.13}
+              fillOpacity={0.12}
               stroke={isZeroGutter ? 'var(--bento-bg)' : 'var(--bento-border-strong)'}
               strokeWidth={isZeroGutter ? 0.9 : 0.65}
             />
@@ -165,7 +165,7 @@ function SavedBlueprintSwatch({
   const offsetY = pad + (innerH - drawH) / 2;
   const rx = isZeroGutter
     ? 0
-    : Math.min(2.2, Math.max(1, blueprint.docSnapshot.params.radiusPt * scale * 1.1));
+    : Math.min(2.5, Math.max(1.2, blueprint.docSnapshot.params.radiusPt * scale * 1.1));
 
   return (
     <div className="group relative flex flex-col">
@@ -176,7 +176,7 @@ function SavedBlueprintSwatch({
         aria-label={`Apply saved layout ${blueprint.name}`}
         data-testid={`library-saved-${blueprint.id}`}
         onClick={() => onSelect(blueprint)}
-        className="relative flex h-[56px] w-full items-center justify-center overflow-hidden rounded-[2px] border border-[var(--bento-border)] bg-[var(--bento-bg)] p-0 transition-all hover:z-10 hover:border-[var(--bento-fg)] hover:shadow-[0_0_0_1px_var(--bento-fg)] disabled:cursor-not-allowed disabled:opacity-45"
+        className="relative flex h-[56px] w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-[var(--bento-border)] bg-[var(--bento-bg)] p-0 transition-all hover:z-10 hover:border-[var(--bento-fg)] hover:ring-1 hover:ring-[var(--bento-fg)] disabled:cursor-not-allowed disabled:opacity-45"
       >
         <svg viewBox={`0 0 ${viewW} ${viewH}`} className="h-full w-full" aria-hidden="true">
           {cells.map((cell) => {
@@ -192,7 +192,7 @@ function SavedBlueprintSwatch({
                   d={cell.svgPath}
                   transform={`translate(${rawX} ${rawY}) scale(${scale})`}
                   fill="var(--bento-fg)"
-                  fillOpacity={0.15}
+                  fillOpacity={0.14}
                   stroke={isZeroGutter ? 'var(--bento-bg)' : 'var(--bento-border-strong)'}
                   strokeWidth={0.65}
                   vectorEffect="non-scaling-stroke"
@@ -209,7 +209,7 @@ function SavedBlueprintSwatch({
                 height={Math.max(2, rawH)}
                 rx={rx}
                 fill="var(--bento-fg)"
-                fillOpacity={0.15}
+                fillOpacity={0.14}
                 stroke={isZeroGutter ? 'var(--bento-bg)' : 'var(--bento-border-strong)'}
                 strokeWidth={0.65}
               />
@@ -217,7 +217,7 @@ function SavedBlueprintSwatch({
           })}
         </svg>
       </button>
-      <span className="mt-0.5 truncate text-center text-[9.5px] font-medium text-[var(--bento-fg-muted)]">
+      <span className="mt-1 truncate text-center text-[9.5px] font-medium text-[var(--bento-fg-muted)]">
         {blueprint.name}
       </span>
       {onDelete && (
@@ -230,7 +230,7 @@ function SavedBlueprintSwatch({
             e.stopPropagation();
             onDelete(blueprint.id);
           }}
-          className="absolute right-0.5 top-0.5 z-20 flex h-4 w-4 items-center justify-center rounded-[2px] bg-[var(--bento-bg)]/90 text-[var(--bento-fg-muted)] opacity-0 transition-opacity hover:bg-red-600 hover:text-white group-hover:opacity-100"
+          className="absolute right-1 top-1 z-20 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-[var(--bento-bg)]/90 text-[var(--bento-fg-muted)] opacity-0 shadow-xs transition-opacity hover:bg-red-600 hover:text-white group-hover:opacity-100"
         >
           <X className="h-2.5 w-2.5" />
         </button>
@@ -263,7 +263,6 @@ export function LibraryView({
   onDeleteSavedBlueprint,
   onSaveCurrentLayout,
 }: LibraryViewProps) {
-  // Exclusive accordion: either '__saved__' or one of the 12 LayoutIntents
   const [openKey, setOpenKey] = useState<LayoutIntent | '__saved__' | null>(null);
   const [saveName, setSaveName] = useState('');
 
@@ -286,12 +285,12 @@ export function LibraryView({
 
   return (
     <div
-      className="flex flex-col divide-y divide-[var(--bento-border)] border-b border-[var(--bento-border)]"
+      className="flex flex-col divide-y divide-[var(--bento-border)]"
       data-testid="bento-library-view"
     >
-      {/* Save Current Layout Strip (visible when editing an active Bento) */}
+      {/* Save Current Layout Strip */}
       {canSaveCurrent && onSaveCurrentLayout && (
-        <div className="flex items-center gap-1.5 bg-[var(--bento-well)] px-3 py-2">
+        <div className="flex items-center gap-1.5 bg-[var(--bento-well-subtle)] px-3.5 py-2.5">
           <input
             type="text"
             value={saveName}
@@ -302,14 +301,14 @@ export function LibraryView({
             placeholder="Save current layout name..."
             aria-label="Saved layout name"
             data-testid="input-save-blueprint-name"
-            className="h-7 min-w-0 flex-1 rounded-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] px-2 text-[11px] text-[var(--bento-fg)] outline-none focus:border-[var(--bento-fg)]"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--bento-border)] bg-[var(--bento-bg)] px-2.5 text-[11px] text-[var(--bento-fg)] outline-none focus:border-[var(--bento-border-strong)]"
           />
           <button
             type="button"
             disabled={isBusy}
             onClick={handleSaveSubmit}
             data-testid="btn-save-blueprint"
-            className="flex h-7 shrink-0 items-center gap-1 rounded-[2px] bg-[var(--bento-fg)] px-2.5 text-[11px] font-semibold text-[var(--bento-accent-fg)] hover:opacity-90 disabled:opacity-45"
+            className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[var(--bento-fg)] px-3 text-[11px] font-semibold text-[var(--bento-accent-fg)] hover:opacity-90 disabled:opacity-45"
           >
             <Bookmark className="h-3 w-3" />
             <span>Save</span>
@@ -325,10 +324,10 @@ export function LibraryView({
             aria-expanded={openKey === '__saved__'}
             data-testid="library-accordion-saved"
             onClick={() => setOpenKey((prev) => (prev === '__saved__' ? null : '__saved__'))}
-            className={`flex h-[34px] w-full items-center justify-between px-3 text-left transition-colors ${
+            className={`flex h-[38px] w-full cursor-pointer items-center justify-between px-3.5 text-left transition-colors ${
               openKey === '__saved__'
-                ? 'bg-[var(--bento-well)] text-[var(--bento-fg)]'
-                : 'bg-[var(--bento-bg)] text-[var(--bento-fg)] hover:bg-[var(--bento-well)]'
+                ? 'bg-[var(--bento-well-subtle)] text-[var(--bento-fg)]'
+                : 'bg-[var(--bento-bg)] text-[var(--bento-fg)] hover:bg-[var(--bento-well-subtle)]'
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">
@@ -340,17 +339,17 @@ export function LibraryView({
               <Bookmark className="h-3 w-3 shrink-0 text-[var(--bento-fg)]" />
               <span className="truncate text-[11.5px] font-semibold">My Saved</span>
             </span>
-            <span className="font-mono text-[10px] tabular-nums text-[var(--bento-fg-muted)]">
+            <span className="rounded-full bg-[var(--bento-well)] px-2 py-0.5 text-[10px] font-medium tabular-nums text-[var(--bento-fg-muted)]">
               {savedBlueprints.length}
             </span>
           </button>
 
           {openKey === '__saved__' && (
             <div
-              className="border-t border-[var(--bento-border)] bg-[var(--bento-well)] px-3 py-2.5"
+              className="border-t border-[var(--bento-border)] bg-[var(--bento-well-subtle)] px-3.5 py-2.5"
               data-testid="library-panel-saved"
             >
-              <div className="grid grid-cols-3 gap-1.5" data-testid="library-saved-grid">
+              <div className="grid grid-cols-3 gap-2" data-testid="library-saved-grid">
                 {savedBlueprints.map((bp) => (
                   <SavedBlueprintSwatch
                     key={bp.id}
@@ -377,10 +376,10 @@ export function LibraryView({
               aria-expanded={isOpen}
               data-testid={`library-accordion-${def.id}`}
               onClick={() => setOpenKey((prev) => (prev === def.id ? null : def.id))}
-              className={`flex h-[34px] w-full items-center justify-between px-3 text-left transition-colors ${
+              className={`flex h-[38px] w-full cursor-pointer items-center justify-between px-3.5 text-left transition-colors ${
                 isOpen
-                  ? 'bg-[var(--bento-well)] text-[var(--bento-fg)]'
-                  : 'bg-[var(--bento-bg)] text-[var(--bento-fg)] hover:bg-[var(--bento-well)]'
+                  ? 'bg-[var(--bento-well-subtle)] text-[var(--bento-fg)]'
+                  : 'bg-[var(--bento-bg)] text-[var(--bento-fg)] hover:bg-[var(--bento-well-subtle)]'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">
@@ -393,7 +392,7 @@ export function LibraryView({
                 {isCurrent && (
                   <span
                     className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--bento-fg)]"
-                    title="Current intent"
+                    title="Current layout style"
                   />
                 )}
               </span>
@@ -404,11 +403,11 @@ export function LibraryView({
 
             {isOpen && (
               <div
-                className="border-t border-[var(--bento-border)] bg-[var(--bento-well)] px-3 py-2.5"
+                className="border-t border-[var(--bento-border)] bg-[var(--bento-well-subtle)] px-3.5 py-2.5"
                 data-testid={`library-panel-${def.id}`}
               >
                 <div
-                  className="grid grid-cols-3 gap-1.5"
+                  className="grid grid-cols-3 gap-2"
                   data-testid="library-template-grid"
                 >
                   {openTemplates.map((template) => (

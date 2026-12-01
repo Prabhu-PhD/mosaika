@@ -35,6 +35,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { pickTextOnBrandAccent } from '../brandHelper.js';
 
 export interface MinimapProps {
   state: BentoDocumentState;
@@ -42,6 +43,7 @@ export interface MinimapProps {
   missingSlotIds: readonly string[];
   selectedSlotIds: readonly string[];
   isDarkTheme: boolean;
+  brandAccentHex?: string | null;
   onSelectSlots: (slotIds: string[]) => void;
   onToggleLock: (slotId: string) => void;
   onToggleHero: (slotId: string) => void;
@@ -80,6 +82,7 @@ export function Minimap({
   missingSlotIds,
   selectedSlotIds,
   isDarkTheme,
+  brandAccentHex,
   onSelectSlots,
   onToggleLock,
   onToggleHero,
@@ -94,8 +97,9 @@ export function Minimap({
   onCommitResizeSplit,
 }: MinimapProps) {
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
+  const [gridMenuOpen, setGridMenuOpen] = useState(false);
   const [addScrim, setAddScrim] = useState(true);
-  const [showMinimapGuides, setShowMinimapGuides] = useState(true);
+  const [showMinimapGuides, setShowMinimapGuides] = useState(false);
   const [hoveredSlotId, setHoveredSlotId] = useState<string | null>(null);
   const [hoveredHandleId, setHoveredHandleId] = useState<string | null>(null);
   const [draggingHandle, setDraggingHandle] = useState<{
@@ -127,14 +131,13 @@ export function Minimap({
   const styleMap = new Map(stylePayload.cells.map((c) => [c.slotId, c]));
 
   const anchor = state.anchorRect;
-  const maxWidth = 280;
-  const maxHeight = 126;
+  const maxWidth = 278;
+  const maxHeight = 122;
   const scale = Math.min(
     maxWidth / Math.max(1, anchor.width),
     maxHeight / Math.max(1, anchor.height)
   );
   const svgW = Math.max(64, Math.round(anchor.width * scale));
-  const svgH = Math.max(46, Math.round(anchor.height * scale));
 
   const primarySelectedId = selectedSlotIds[0];
   const primaryResolved = primarySelectedId
@@ -194,10 +197,13 @@ export function Minimap({
 
   const inspectedItem = hoveredResolved ?? primaryResolved;
   const readoutText = activeDragHandleObj
-    ? `Split · ${Math.round(activeDragHandleObj.ratio * 100)}%`
+    ? `${Math.round(activeDragHandleObj.ratio * 100)}%`
     : inspectedItem
-      ? `${inspectedItem.leaf.slotId.replace('slot_', '#')} · ${Math.round(inspectedItem.rect.width)}×${Math.round(inspectedItem.rect.height)}pt`
-      : `${Math.round(anchor.width)}×${Math.round(anchor.height)}pt`;
+      ? `${inspectedItem.leaf.slotId.replace('slot_', '#')} · ${Math.round(inspectedItem.rect.width)}×${Math.round(inspectedItem.rect.height)}`
+      : `${Math.round(anchor.width)}×${Math.round(anchor.height)}`;
+
+  const activeGridLabel =
+    GRID_SYSTEMS.find((g) => g.id === state.params.gridSystem)?.label ?? state.params.gridSystem;
 
   const clientToAnchorPt = (clientX: number, clientY: number): { x: number; y: number } | null => {
     const svg = svgRef.current;
@@ -248,33 +254,120 @@ export function Minimap({
     onCommitResizeSplit?.();
   };
 
-  const inkStroke = isDarkTheme ? '#E6E9E7' : '#1B1D1E';
+  const inkStroke = isDarkTheme ? '#F4F4F5' : '#18181B';
 
   return (
     <section
-      className="border-b border-[var(--bento-border)] bg-[var(--bento-well)] px-3 py-2"
-      aria-label="Layout Minimap"
+      className="border-b border-[var(--bento-border)] bg-[var(--bento-well-subtle)] px-3.5 py-2.5"
+      aria-label="Layout Preview"
     >
-      <div className="mb-1.5 flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[var(--bento-fg-muted)]">
-            Layout Map
+      {/* Calm Header Row: Preview label + quick Flip / Grid pills */}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-[var(--bento-fg)]">Preview</span>
+          <span className="truncate font-mono text-[10px] tabular-nums text-[var(--bento-fg-muted)]">
+            {readoutText}
           </span>
           {missingSlotIds.length > 0 && (
-            <span className="rounded-[2px] border border-[var(--bento-warn-border)] bg-[var(--bento-warn-bg)] px-1 text-[9.5px] font-semibold text-[var(--bento-warn-text)]">
+            <span className="rounded-full border border-[var(--bento-warn-border)] bg-[var(--bento-warn-bg)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--bento-warn-text)]">
               {missingSlotIds.length} missing
             </span>
           )}
         </div>
-        <span className="font-mono text-[10.5px] tabular-nums text-[var(--bento-fg-muted)]">
-          {readoutText}
-        </span>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {onMirror && (
+            <>
+              <button
+                type="button"
+                onClick={() => onMirror('horizontal')}
+                title="Flip layout horizontally"
+                aria-label="Flip horizontally"
+                data-testid="btn-flip-h"
+                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[var(--bento-border)] bg-[var(--bento-bg)] text-[var(--bento-fg-muted)] transition-colors hover:bg-[var(--bento-well)] hover:text-[var(--bento-fg)]"
+              >
+                <FlipHorizontal2 className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onMirror('vertical')}
+                title="Flip layout vertically"
+                aria-label="Flip vertically"
+                data-testid="btn-flip-v"
+                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-[var(--bento-border)] bg-[var(--bento-bg)] text-[var(--bento-fg-muted)] transition-colors hover:bg-[var(--bento-well)] hover:text-[var(--bento-fg)]"
+              >
+                <FlipVertical2 className="h-3 w-3" />
+              </button>
+            </>
+          )}
+          {onSelectGridSystem && (
+            <button
+              type="button"
+              onClick={() => setGridMenuOpen((v) => !v)}
+              aria-expanded={gridMenuOpen}
+              title="Grid snap & guides"
+              data-testid="btn-toggle-grid-menu"
+              className={`flex h-6 cursor-pointer items-center gap-1 rounded-md border px-1.5 font-mono text-[10px] font-medium transition-colors ${
+                gridMenuOpen
+                  ? 'border-[var(--bento-fg)] bg-[var(--bento-fg)] text-[var(--bento-accent-fg)]'
+                  : 'border-[var(--bento-border)] bg-[var(--bento-bg)] text-[var(--bento-fg-muted)] hover:bg-[var(--bento-well)] hover:text-[var(--bento-fg)]'
+              }`}
+            >
+              <Grid3x3 className="h-3 w-3" />
+              <span>{activeGridLabel}</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* InfoGen Crisp Preview Frame (0px radius, 1px hairline border) */}
+      {/* Expandable Soft Pill Grid Lattice Selector (tucked cleanly when closed) */}
+      {gridMenuOpen && onSelectGridSystem && (
+        <div className="mb-2 flex items-center gap-1.5">
+          <div
+            role="radiogroup"
+            aria-label="Grid snap ratio"
+            className="bento-segmented min-w-0 flex-1 grid-cols-4"
+          >
+            {GRID_SYSTEMS.map((sys) => {
+              const active = state.params.gridSystem === sys.id;
+              return (
+                <button
+                  key={sys.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-testid={`grid-system-${sys.id}`}
+                  title={sys.description}
+                  onClick={() => onSelectGridSystem(sys.id)}
+                  className={`bento-seg-btn min-w-0 truncate px-0.5 font-mono text-[10px] ${active ? 'is-active' : ''}`}
+                >
+                  {sys.label}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowMinimapGuides((v) => !v)}
+            disabled={state.params.gridSystem === 'free'}
+            title={showMinimapGuides ? 'Hide grid guides' : 'Show grid guides'}
+            aria-label="Toggle minimap grid guides"
+            data-testid="btn-toggle-minimap-guides"
+            className={`flex h-[32px] shrink-0 cursor-pointer items-center justify-center rounded-lg border px-2 text-[10px] font-medium transition-colors disabled:opacity-35 ${
+              showMinimapGuides && state.params.gridSystem !== 'free'
+                ? 'border-[var(--bento-fg)] bg-[var(--bento-fg)] text-[var(--bento-accent-fg)]'
+                : 'border-[var(--bento-border)] bg-[var(--bento-bg)] text-[var(--bento-fg-muted)] hover:text-[var(--bento-fg)]'
+            }`}
+          >
+            Guides
+          </button>
+        </div>
+      )}
+
+      {/* Soft Elevated Preview Stage */}
       <div
-        className="flex items-center justify-center overflow-hidden border border-[var(--bento-border)] bg-[var(--bento-bg)] p-2"
-        style={{ maxHeight: 144 }}
+        className="flex items-center justify-center overflow-hidden rounded-xl border border-[var(--bento-border)] bg-[var(--bento-bg)] p-2.5"
+        style={{ maxHeight: 142, boxShadow: 'var(--bento-card-shadow)' }}
       >
         <svg
           ref={svgRef}
@@ -282,7 +375,7 @@ export function Minimap({
           style={{
             width: '100%',
             maxWidth: svgW,
-            maxHeight: 124,
+            maxHeight: 120,
             aspectRatio: `${anchor.width} / ${anchor.height}`,
           }}
           className="block h-auto overflow-visible select-none"
@@ -292,7 +385,7 @@ export function Minimap({
             setHoveredHandleId(null);
           }}
         >
-          {/* Subtle Swiss Modular Track Lattice Guides */}
+          {/* Optional Subtle Grid Guides */}
           {showMinimapGuides && gridLattice && (
             <g pointerEvents="none" data-testid="minimap-grid-guides">
               {gridLattice.colBands.map((band) => (
@@ -302,7 +395,7 @@ export function Minimap({
                   y={0}
                   width={band.size}
                   height={anchor.height}
-                  fill={isDarkTheme ? 'rgba(244, 63, 94, 0.08)' : 'rgba(244, 63, 94, 0.055)'}
+                  fill={isDarkTheme ? 'rgba(99, 102, 241, 0.12)' : 'rgba(99, 102, 241, 0.06)'}
                 />
               ))}
               {gridLattice.horizontalCuts.map((cutY, idx) => (
@@ -312,7 +405,7 @@ export function Minimap({
                   y1={cutY - anchor.top + gridLattice.gutterPt / 2}
                   x2={anchor.width}
                   y2={cutY - anchor.top + gridLattice.gutterPt / 2}
-                  stroke={isDarkTheme ? 'rgba(244, 63, 94, 0.18)' : 'rgba(244, 63, 94, 0.14)'}
+                  stroke={isDarkTheme ? 'rgba(99, 102, 241, 0.22)' : 'rgba(99, 102, 241, 0.16)'}
                   strokeWidth={0.75 / scale}
                 />
               ))}
@@ -334,7 +427,6 @@ export function Minimap({
               : 0;
             const rx = adj * Math.min(rect.width, rect.height);
 
-            // Monochrome Swiss clarity in minimap (Hero accent carries crisp ink or accent fill)
             const isAccentHero =
               isHero &&
               state.params.hierarchyMode === 'hero-accent' &&
@@ -342,45 +434,63 @@ export function Minimap({
 
             let tileFill: string;
             if (isMissing) {
-              tileFill = isDarkTheme ? 'rgba(163, 42, 30, 0.22)' : 'rgba(163, 42, 30, 0.08)';
+              tileFill = isDarkTheme ? 'rgba(220, 38, 38, 0.22)' : 'rgba(220, 38, 38, 0.08)';
             } else if (isAccentHero) {
-              tileFill = isDarkTheme ? '#E6E9E7' : '#1B1D1E';
+              tileFill = brandAccentHex ?? (isDarkTheme ? '#F4F4F5' : '#18181B');
             } else if (isHero) {
-              tileFill = isDarkTheme ? '#282E2C' : '#E6E8E6';
+              tileFill = isDarkTheme ? '#262934' : '#E2E8F0';
             } else if (isImage) {
-              tileFill = isDarkTheme ? '#222A2D' : '#E7EEF0';
+              tileFill = isDarkTheme ? '#1E293B' : '#E0F2FE';
             } else if (cellStyle?.fillHex === '#18181B') {
-              tileFill = '#222526';
+              tileFill = '#22252E';
             } else {
-              tileFill = isDarkTheme ? '#1C201F' : '#F4F5F4';
+              tileFill = isDarkTheme ? '#1D2028' : '#F4F5F8';
             }
 
             let tileStroke: string;
             if (isMissing) {
-              tileStroke = '#A32A1E';
+              tileStroke = '#DC2626';
             } else if (isSelected) {
               tileStroke = inkStroke;
             } else if (isHovered) {
-              tileStroke = inkStroke;
+              tileStroke = isDarkTheme ? '#A1A1AA' : '#475569';
             } else if (cell.locked) {
-              tileStroke = '#C98A1A';
+              tileStroke = '#F59E0B';
             } else {
-              tileStroke = isDarkTheme ? '#3D4441' : '#B9BDBB';
+              tileStroke = isDarkTheme ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)';
             }
 
             const strokeWidth = isSelected
-              ? 2.2 / scale
+              ? 2 / scale
               : isMissing
-                ? 1.6 / scale
+                ? 1.5 / scale
                 : isHovered || cell.locked
-                  ? 1.4 / scale
+                  ? 1.35 / scale
                   : 1 / scale;
 
             const iconUnit = 1 / scale;
             const tileMinPx = Math.min(rect.width * scale, rect.height * scale);
             const showHeroPill = isHero && !isMissing && !cell.isOverlayCell && tileMinPx >= 26;
             const showLockBadge = cell.locked && !isMissing;
-            const pad = 5 * iconUnit;
+            const pad = 6 * iconUnit;
+
+            const heroPillTextColor = isAccentHero
+              ? brandAccentHex
+                ? pickTextOnBrandAccent(brandAccentHex)
+                : isDarkTheme
+                  ? '#111216'
+                  : '#FFFFFF'
+              : isDarkTheme
+                ? '#111216'
+                : '#FFFFFF';
+
+            const heroPillBg = isAccentHero
+              ? heroPillTextColor === '#FFFFFF'
+                ? 'rgba(255,255,255,0.18)'
+                : 'rgba(15,23,42,0.14)'
+              : isDarkTheme
+                ? '#F4F4F5'
+                : '#18181B';
 
             return (
               <g
@@ -422,7 +532,7 @@ export function Minimap({
                   />
                 )}
 
-                {/* Hero Badge */}
+                {/* Soft Rounded Hero Pill */}
                 {showHeroPill && (
                   <g pointerEvents="none">
                     <rect
@@ -430,36 +540,19 @@ export function Minimap({
                       y={y + pad}
                       width={rect.width * scale >= 54 ? 36 * iconUnit : 16 * iconUnit}
                       height={14 * iconUnit}
-                      rx={2 * iconUnit}
-                      fill={
-                        isAccentHero
-                          ? isDarkTheme
-                            ? 'rgba(17,19,19,0.22)'
-                            : 'rgba(255,255,255,0.2)'
-                          : isDarkTheme
-                            ? '#E6E9E7'
-                            : '#1B1D1E'
-                      }
+                      rx={7 * iconUnit}
+                      fill={heroPillBg}
                     />
                     <text
                       x={x + pad + (rect.width * scale >= 54 ? 18 * iconUnit : 8 * iconUnit)}
-                      y={y + pad + 7.3 * iconUnit}
+                      y={y + pad + 7.2 * iconUnit}
                       textAnchor="middle"
                       dominantBaseline="central"
                       fontSize={7.2 * iconUnit}
-                      fontWeight={700}
-                      letterSpacing={0.3 * iconUnit}
-                      fill={
-                        isAccentHero
-                          ? isDarkTheme
-                            ? '#111313'
-                            : '#FFFFFF'
-                          : isDarkTheme
-                            ? '#111313'
-                            : '#FFFFFF'
-                      }
+                      fontWeight={600}
+                      fill={heroPillTextColor}
                     >
-                      {rect.width * scale >= 54 ? '★ HERO' : '★'}
+                      {rect.width * scale >= 54 ? '★ Hero' : '★'}
                     </text>
                   </g>
                 )}
@@ -470,32 +563,32 @@ export function Minimap({
                     <rect
                       x={x + pad}
                       y={y + pad}
-                      width={26 * iconUnit}
+                      width={28 * iconUnit}
                       height={14 * iconUnit}
-                      rx={2 * iconUnit}
+                      rx={7 * iconUnit}
                       fill={inkStroke}
                     />
                     <text
-                      x={x + pad + 13 * iconUnit}
-                      y={y + pad + 7.3 * iconUnit}
+                      x={x + pad + 14 * iconUnit}
+                      y={y + pad + 7.2 * iconUnit}
                       textAnchor="middle"
                       dominantBaseline="central"
                       fontSize={7 * iconUnit}
-                      fontWeight={700}
-                      fill={isDarkTheme ? '#111313' : '#FFFFFF'}
+                      fontWeight={600}
+                      fill={isDarkTheme ? '#111216' : '#FFFFFF'}
                     >
-                      IMG
+                      Photo
                     </text>
                   </g>
                 )}
 
-                {/* Crisp Padlock Badge (top-right, manuscript amber) */}
+                {/* Lock Badge */}
                 {showLockBadge && (
                   <g
                     pointerEvents="none"
-                    transform={`translate(${x + rect.width - 17 * iconUnit}, ${y + 4 * iconUnit}) scale(${iconUnit})`}
+                    transform={`translate(${x + rect.width - 18 * iconUnit}, ${y + 5 * iconUnit}) scale(${iconUnit})`}
                   >
-                    <rect x={0} y={0} width={13} height={13} rx={2} fill="#C98A1A" />
+                    <rect x={0} y={0} width={13} height={13} rx={6.5} fill="#F59E0B" />
                     <path
                       d="M4.5 6V4.8a2 2 0 1 1 4 0V6M3.8 6h5.4c.44 0 .8.36.8.8v2.9c0 .44-.36.8-.8.8H3.8a.8.8 0 0 1-.8-.8V6.8c0-.44.36-.8.8-.8Z"
                       fill="none"
@@ -514,7 +607,7 @@ export function Minimap({
                       cx={x + rect.width * 0.5}
                       cy={y + rect.height * 0.5}
                       r={8 * iconUnit}
-                      fill="#A32A1E"
+                      fill="#DC2626"
                     />
                     <text
                       x={x + rect.width * 0.5}
@@ -522,7 +615,7 @@ export function Minimap({
                       textAnchor="middle"
                       dominantBaseline="central"
                       fontSize={9.5 * iconUnit}
-                      fontWeight={800}
+                      fontWeight={700}
                       fill="#FFFFFF"
                     >
                       !
@@ -578,14 +671,14 @@ export function Minimap({
                           x2={centerX}
                           y2={topY + h - 2 * iconUnit}
                           stroke={inkStroke}
-                          strokeWidth={1.8 * iconUnit}
+                          strokeWidth={1.6 * iconUnit}
                         />
                         <rect
-                          x={centerX - 2 * iconUnit}
+                          x={centerX - 2.2 * iconUnit}
                           y={topY + h / 2 - 7 * iconUnit}
-                          width={4 * iconUnit}
+                          width={4.4 * iconUnit}
                           height={14 * iconUnit}
-                          rx={1 * iconUnit}
+                          rx={2.2 * iconUnit}
                           fill={inkStroke}
                         />
                       </g>
@@ -631,14 +724,14 @@ export function Minimap({
                         x2={leftX + w - 2 * iconUnit}
                         y2={centerY}
                         stroke={inkStroke}
-                        strokeWidth={1.8 * iconUnit}
+                        strokeWidth={1.6 * iconUnit}
                       />
                       <rect
                         x={leftX + w / 2 - 7 * iconUnit}
-                        y={centerY - 2 * iconUnit}
+                        y={centerY - 2.2 * iconUnit}
                         width={14 * iconUnit}
-                        height={4 * iconUnit}
-                        rx={1 * iconUnit}
+                        height={4.4 * iconUnit}
+                        rx={2.2 * iconUnit}
                         fill={inkStroke}
                       />
                     </g>
@@ -649,88 +742,18 @@ export function Minimap({
         </svg>
       </div>
 
-      {/* InfoGen Crisp Segmented Grid Strip (12x6 | 6x4 | 4x3 | Free) + Flip H/V + Guides */}
-      {onSelectGridSystem && (
-        <div className="mt-1.5 flex min-w-0 items-center justify-between gap-1">
-          <div
-            role="radiogroup"
-            aria-label="Swiss Modular Grid System"
-            className="bento-segmented min-w-0 flex-1 grid-cols-4"
-          >
-            {GRID_SYSTEMS.map((sys) => {
-              const active = state.params.gridSystem === sys.id;
-              return (
-                <button
-                  key={sys.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  data-testid={`grid-system-${sys.id}`}
-                  title={sys.description}
-                  onClick={() => onSelectGridSystem(sys.id)}
-                  className={`bento-seg-btn min-w-0 truncate px-0.5 font-mono text-[9.5px] ${active ? 'is-active' : ''}`}
-                >
-                  {sys.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex shrink-0 items-center gap-0.5">
-            {onMirror && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onMirror('horizontal')}
-                  title="Flip layout horizontally (Left ↔ Right)"
-                  aria-label="Flip horizontally"
-                  data-testid="btn-flip-h"
-                  className="flex h-[26px] w-[24px] items-center justify-center rounded-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-accent-soft)]"
-                >
-                  <FlipHorizontal2 className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onMirror('vertical')}
-                  title="Flip layout vertically (Top ↕ Bottom)"
-                  aria-label="Flip vertically"
-                  data-testid="btn-flip-v"
-                  className="flex h-[26px] w-[24px] items-center justify-center rounded-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-accent-soft)]"
-                >
-                  <FlipVertical2 className="h-3 w-3" />
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowMinimapGuides((v) => !v)}
-              disabled={state.params.gridSystem === 'free'}
-              title={showMinimapGuides ? 'Hide minimap grid guides' : 'Show minimap grid guides'}
-              aria-label="Toggle minimap grid guides"
-              data-testid="btn-toggle-minimap-guides"
-              className={`flex h-[26px] w-[24px] shrink-0 items-center justify-center rounded-[2px] border transition-colors disabled:opacity-35 ${
-                showMinimapGuides && state.params.gridSystem !== 'free'
-                  ? 'border-[var(--bento-fg)] bg-[var(--bento-fg)] text-[var(--bento-accent-fg)]'
-                  : 'border-[var(--bento-border-strong)] bg-[var(--bento-bg)] text-[var(--bento-fg)] hover:bg-[var(--bento-accent-soft)]'
-              }`}
-            >
-              <Grid3x3 className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Sharp Single-Row 6-Action Tile Dock */}
+      {/* Soft Floating 6-Action Tile Dock (appears when a card is clicked) */}
       {primaryLeaf && !isPairSelected && (
         <div
           data-testid="minimap-tile-toolbar"
-          className="mt-1.5 grid min-w-0 grid-cols-6 border border-[var(--bento-border-strong)] bg-[var(--bento-bg)]"
+          className="mt-2 grid min-w-0 grid-cols-6 gap-0.5 rounded-xl border border-[var(--bento-border)] bg-[var(--bento-bg)] p-1 shadow-xs"
         >
           <button
             type="button"
             onClick={() => onToggleLock(primaryLeaf.slotId)}
             data-testid="tile-btn-lock"
             title={primaryLeaf.locked ? 'Unlock card position' : 'Lock card position'}
-            className={`flex min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden px-0.5 py-1.5 text-[9px] font-medium transition-colors ${
+            className={`flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 py-1.5 text-[9px] font-medium transition-colors ${
               primaryLeaf.locked
                 ? 'bg-[var(--bento-warn-bg)] text-[var(--bento-warn-text)]'
                 : 'text-[var(--bento-fg)] hover:bg-[var(--bento-well)]'
@@ -749,7 +772,7 @@ export function Minimap({
             onClick={() => onToggleHero(primaryLeaf.slotId)}
             data-testid="tile-btn-hero"
             title="Toggle Hero emphasis"
-            className={`flex min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden border-l border-[var(--bento-border)] px-0.5 py-1.5 text-[9px] font-medium transition-colors ${
+            className={`flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 py-1.5 text-[9px] font-medium transition-colors ${
               primaryLeaf.role === 'hero'
                 ? 'bg-[var(--bento-fg)] text-[var(--bento-accent-fg)]'
                 : 'text-[var(--bento-fg)] hover:bg-[var(--bento-well)]'
@@ -766,23 +789,23 @@ export function Minimap({
             type="button"
             onClick={() => setImagePickerOpen((prev) => !prev)}
             data-testid="tile-btn-image"
-            title="Set Image slot"
-            className={`flex min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden border-l border-[var(--bento-border)] px-0.5 py-1.5 text-[9px] font-medium transition-colors ${
+            title="Set Photo card"
+            className={`flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 py-1.5 text-[9px] font-medium transition-colors ${
               primaryLeaf.role === 'image' || imagePickerOpen
                 ? 'bg-[var(--bento-fg)] text-[var(--bento-accent-fg)]'
                 : 'text-[var(--bento-fg)] hover:bg-[var(--bento-well)]'
             }`}
           >
             <ImageIcon className="h-3 w-3 shrink-0" />
-            <span className="max-w-full truncate">Image</span>
+            <span className="max-w-full truncate">Photo</span>
           </button>
 
           <button
             type="button"
             onClick={() => onSplit(primaryLeaf.slotId, 'vertical')}
             data-testid="tile-btn-split-v"
-            title="Split Vertically (Left | Right)"
-            className="flex min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden border-l border-[var(--bento-border)] px-0.5 py-1.5 text-[9px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-well)]"
+            title="Split Left / Right"
+            className="flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 py-1.5 text-[9px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-well)]"
           >
             <Columns2 className="h-3 w-3 shrink-0 text-[var(--bento-fg-muted)]" />
             <span className="max-w-full truncate">Split V</span>
@@ -792,8 +815,8 @@ export function Minimap({
             type="button"
             onClick={() => onSplit(primaryLeaf.slotId, 'horizontal')}
             data-testid="tile-btn-split-h"
-            title="Split Horizontally (Top / Bottom)"
-            className="flex min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden border-l border-[var(--bento-border)] px-0.5 py-1.5 text-[9px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-well)]"
+            title="Split Top / Bottom"
+            className="flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 py-1.5 text-[9px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-well)]"
           >
             <Rows2 className="h-3 w-3 shrink-0 text-[var(--bento-fg-muted)]" />
             <span className="max-w-full truncate">Split H</span>
@@ -805,7 +828,7 @@ export function Minimap({
             data-testid="tile-btn-delete"
             title="Delete card and reflow"
             style={{ color: 'var(--bento-danger)' }}
-            className="flex min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden border-l border-[var(--bento-border)] px-0.5 py-1.5 text-[9px] font-medium transition-colors hover:bg-[var(--bento-well)]"
+            className="flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 py-1.5 text-[9px] font-medium transition-colors hover:bg-[var(--bento-danger-bg)]"
           >
             <Trash2 className="h-3 w-3 shrink-0" />
             <span className="max-w-full truncate">Delete</span>
@@ -813,15 +836,15 @@ export function Minimap({
         </div>
       )}
 
-      {/* Capability-Gated Per-Tile Shape Strip (Rect | Pill | Circle | Arch | Leaf | Chamfer) */}
+      {/* Capability-Gated Per-Tile Shape Strip */}
       {primaryLeaf && !isPairSelected && capabilities.supportsCustomGeometry && onSetShapeKind && (
         <div
           role="radiogroup"
           aria-label="Selected card shape"
           data-testid="tile-shape-strip"
-          className="mt-1 grid min-w-0 grid-cols-6 border border-[var(--bento-border-strong)] bg-[var(--bento-bg)]"
+          className="bento-segmented mt-1.5 grid-cols-6"
         >
-          {CELL_SHAPE_KINDS.map((kind, idx) => {
+          {CELL_SHAPE_KINDS.map((kind) => {
             const active = (primaryLeaf.shapeKind ?? 'rect') === kind;
             return (
               <button
@@ -832,12 +855,8 @@ export function Minimap({
                 data-testid={`tile-shape-${kind}`}
                 title={`Set card shape to ${CELL_SHAPE_LABELS[kind]}`}
                 onClick={() => onSetShapeKind(primaryLeaf.slotId, kind)}
-                className={`min-w-0 truncate px-0.5 py-1 text-center text-[9px] font-medium transition-colors ${
-                  idx > 0 ? 'border-l border-[var(--bento-border)]' : ''
-                } ${
-                  active
-                    ? 'bg-[var(--bento-fg)] text-[var(--bento-accent-fg)]'
-                    : 'text-[var(--bento-fg-muted)] hover:bg-[var(--bento-well)] hover:text-[var(--bento-fg)]'
+                className={`bento-seg-btn min-w-0 truncate px-0.5 text-center text-[9.5px] ${
+                  active ? 'is-active' : ''
                 }`}
               >
                 {CELL_SHAPE_LABELS[kind]}
@@ -849,7 +868,7 @@ export function Minimap({
 
       {/* Image Slot Inline Picker */}
       {primaryLeaf && imagePickerOpen && !isPairSelected && (
-        <div className="mt-1.5 space-y-1.5 border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] p-2">
+        <div className="mt-2 space-y-2 rounded-xl border border-[var(--bento-border)] bg-[var(--bento-bg)] p-2.5 shadow-xs">
           <div className="flex items-center gap-1.5">
             <input
               ref={fileInputRef}
@@ -861,9 +880,9 @@ export function Minimap({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex h-7 flex-1 items-center justify-center gap-1 rounded-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] px-2 text-[11px] font-medium text-[var(--bento-fg)] hover:bg-[var(--bento-well)]"
+              className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--bento-border)] bg-[var(--bento-well)] px-2 text-[11px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-hover)]"
             >
-              <Upload className="h-3 w-3" />
+              <Upload className="h-3.5 w-3.5" />
               <span>Choose File</span>
             </button>
             <button
@@ -876,7 +895,7 @@ export function Minimap({
                 );
                 setImagePickerOpen(false);
               }}
-              className="flex h-7 flex-1 items-center justify-center gap-1 rounded-[2px] bg-[var(--bento-fg)] px-2 text-[11px] font-semibold text-[var(--bento-accent-fg)] hover:opacity-90"
+              className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg bg-[var(--bento-fg)] px-2 text-[11px] font-semibold text-[var(--bento-accent-fg)] transition-opacity hover:opacity-90"
             >
               <span>Sample Photo</span>
             </button>
@@ -888,7 +907,7 @@ export function Minimap({
                 type="checkbox"
                 checked={addScrim}
                 onChange={(e) => setAddScrim(e.target.checked)}
-                className="h-3.5 w-3.5 accent-[var(--bento-fg)]"
+                className="h-3.5 w-3.5 rounded accent-[var(--bento-fg)]"
               />
               <span>Add bottom caption gradient scrim</span>
             </label>
@@ -900,10 +919,10 @@ export function Minimap({
       {isPairSelected && (
         <div
           data-testid="minimap-merge-toolbar"
-          className="mt-1.5 flex items-center justify-between gap-2 border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] px-2.5 py-1.5"
+          className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--bento-border)] bg-[var(--bento-bg)] px-2.5 py-2 shadow-xs"
         >
           <span className="truncate text-[11px] font-medium text-[var(--bento-fg)]">
-            {canMergePair ? 'Paired siblings' : 'Non-adjacent cards'}
+            {canMergePair ? 'Ready to merge cards' : 'Select adjacent cards'}
           </span>
           <div className="flex items-center gap-1">
             <button
@@ -914,9 +933,9 @@ export function Minimap({
               title={
                 canMergePair
                   ? 'Merge selected sibling cards'
-                  : 'Only adjacent paired boxes can be merged'
+                  : 'Only adjacent paired cards can be merged'
               }
-              className="flex h-6 items-center gap-1 rounded-[2px] bg-[var(--bento-fg)] px-2 text-[10.5px] font-semibold text-[var(--bento-accent-fg)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+              className="flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-[var(--bento-fg)] px-2.5 text-[11px] font-semibold text-[var(--bento-accent-fg)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
             >
               <Combine className="h-3 w-3" />
               <span>Merge</span>
@@ -925,7 +944,7 @@ export function Minimap({
               type="button"
               onClick={() => onSelectSlots([])}
               aria-label="Clear selection"
-              className="flex h-6 w-6 items-center justify-center rounded-[2px] border border-[var(--bento-border)] text-[var(--bento-fg-muted)] hover:bg-[var(--bento-well)] hover:text-[var(--bento-fg)]"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--bento-border)] text-[var(--bento-fg-muted)] hover:bg-[var(--bento-well)] hover:text-[var(--bento-fg)]"
             >
               <X className="h-3 w-3" />
             </button>
@@ -934,8 +953,8 @@ export function Minimap({
       )}
 
       {!primaryLeaf && !isPairSelected && (
-        <p className="mt-1.5 text-[10.5px] leading-tight text-[var(--bento-fg-muted)]">
-          Click tile to edit · Drag gutters to resize · Shift+Click to merge
+        <p className="mt-1.5 text-center text-[10px] leading-tight text-[var(--bento-fg-muted)]">
+          Click card to edit · Drag gaps to resize · Shift+Click to merge
         </p>
       )}
     </section>

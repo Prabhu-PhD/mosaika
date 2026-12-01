@@ -65,70 +65,66 @@ export function EntryView({
 
   const dimsLabel =
     hasSingleShape && selection?.selectedShapeBounds
-      ? `Selected · ${Math.round(selection.selectedShapeBounds.width)} × ${Math.round(selection.selectedShapeBounds.height)} pt`
+      ? `Selected · ${Math.round(selection.selectedShapeBounds.width)} × ${Math.round(selection.selectedShapeBounds.height)}pt`
       : canMosaikafy && selection
         ? `${selection.selectedShapeCount} shapes · Ready to Mosaika-fy`
-        : `Slide Area · ${Math.round(autoRect.width)} × ${Math.round(autoRect.height)} pt`;
+        : `Slide · ${Math.round(autoRect.width)} × ${Math.round(autoRect.height)}pt`;
 
   const intentDef = getIntentDefinition(selectedIntent);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Pinned Target Bounds + Calm 3-Tab Switcher (Layouts | Notes | Library) */}
-      <div className="shrink-0">
-        <div className="flex items-center justify-between border-b border-[var(--bento-border)] bg-[var(--bento-well)] px-3 py-1.5">
-          <span className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[var(--bento-fg-muted)]">
-            Target
-          </span>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bento-bg)]">
+      {/* Pinned Target Pill + Calm 3-Tab Switcher (Layouts | Notes | Library) */}
+      <div className="shrink-0 space-y-2 border-b border-[var(--bento-border)] bg-[var(--bento-bg)] px-3.5 py-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium text-[var(--bento-fg-muted)]">Target</span>
           <span
             data-testid="selection-dims"
-            className="font-mono text-[10.5px] font-medium tabular-nums text-[var(--bento-fg)]"
+            className="rounded-full bg-[var(--bento-well)] px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--bento-fg)]"
           >
             {dimsLabel}
           </span>
         </div>
 
-        <div className="border-b border-[var(--bento-border)] bg-[var(--bento-bg)] px-3 py-2">
-          <div
-            className="bento-segmented grid-cols-3"
-            role="tablist"
-            aria-label="Creation mode"
-            data-testid="entry-mode-tabs"
+        <div
+          className="bento-segmented grid-cols-3"
+          role="tablist"
+          aria-label="Creation mode"
+          data-testid="entry-mode-tabs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'layouts'}
+            data-testid="tab-entry-intents"
+            onClick={() => setActiveTab('layouts')}
+            className={`bento-seg-btn text-[11.5px] ${activeTab === 'layouts' ? 'is-active' : ''}`}
+            data-active={activeTab === 'layouts'}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'layouts'}
-              data-testid="tab-entry-intents"
-              onClick={() => setActiveTab('layouts')}
-              className={`bento-seg-btn text-[11.5px] ${activeTab === 'layouts' ? 'is-active' : ''}`}
-              data-active={activeTab === 'layouts'}
-            >
-              Layouts
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'notes'}
-              data-testid="tab-entry-notes"
-              onClick={() => setActiveTab('notes')}
-              className={`bento-seg-btn text-[11.5px] ${activeTab === 'notes' ? 'is-active' : ''}`}
-              data-active={activeTab === 'notes'}
-            >
-              Notes
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'library'}
-              data-testid="tab-entry-library"
-              onClick={() => setActiveTab('library')}
-              className={`bento-seg-btn text-[11.5px] ${activeTab === 'library' ? 'is-active' : ''}`}
-              data-active={activeTab === 'library'}
-            >
-              Library
-            </button>
-          </div>
+            Layouts
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'notes'}
+            data-testid="tab-entry-notes"
+            onClick={() => setActiveTab('notes')}
+            className={`bento-seg-btn text-[11.5px] ${activeTab === 'notes' ? 'is-active' : ''}`}
+            data-active={activeTab === 'notes'}
+          >
+            Notes
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'library'}
+            data-testid="tab-entry-library"
+            onClick={() => setActiveTab('library')}
+            className={`bento-seg-btn text-[11.5px] ${activeTab === 'library' ? 'is-active' : ''}`}
+            data-active={activeTab === 'library'}
+          >
+            Library
+          </button>
         </div>
       </div>
 
@@ -146,30 +142,30 @@ export function EntryView({
         </div>
       ) : activeTab === 'notes' ? (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-2.5 space-y-2.5">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-3.5 py-3">
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-[11.5px] font-medium text-[var(--bento-fg)]">
-                  Paste notes or bullet points
+                <span className="text-[12px] font-semibold text-[var(--bento-fg)]">
+                  Paste notes or bullets
                 </span>
-                <span className="font-mono text-[10px] text-[var(--bento-fg-muted)]">
+                <span className="rounded-full bg-[var(--bento-well)] px-2 py-0.5 text-[10px] font-medium tabular-nums text-[var(--bento-fg-muted)]">
                   {parsedNotes.cards.length} {parsedNotes.cards.length === 1 ? 'card' : 'cards'}
                 </span>
               </div>
               <p className="text-[10.5px] leading-snug text-[var(--bento-fg-muted)]">
-                Separate cards with blank lines or headings. Mosaika auto-builds native editable PowerPoint shapes.
+                Separate cards with blank lines or headings. Mosaika builds editable PowerPoint shapes automatically.
               </p>
             </div>
 
             {/* 1-Click Starter Examples */}
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {SLIDE_NOTE_STARTERS.map((st) => (
                 <button
                   key={st.id}
                   type="button"
                   data-testid={`notes-starter-${st.id}`}
                   onClick={() => setNotesDraft(st.notes)}
-                  className="rounded-md border border-[var(--bento-border)] bg-[var(--bento-well)] px-2 py-1 text-[10.5px] font-medium text-[var(--bento-fg)] hover:border-[var(--bento-border-strong)] cursor-pointer"
+                  className="cursor-pointer rounded-full border border-[var(--bento-border)] bg-[var(--bento-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-hover)]"
                 >
                   {st.label}
                 </button>
@@ -182,12 +178,12 @@ export function EntryView({
               value={notesDraft}
               onChange={(e) => setNotesDraft(e.target.value)}
               placeholder={'# Slide Headline\nSupporting detail...\n\n## $4.2M (+24%)\nKey Metric'}
-              className="w-full rounded-md border border-[var(--bento-border-strong)] bg-[var(--bento-well)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--bento-fg)] outline-none resize-none focus:border-[var(--bento-fg)]"
+              className="w-full resize-none rounded-xl border border-[var(--bento-border)] bg-[var(--bento-well-subtle)] p-3 font-mono text-[11px] leading-relaxed text-[var(--bento-fg)] outline-none transition-colors focus:border-[var(--bento-border-strong)] focus:bg-[var(--bento-bg)]"
             />
 
             {parsedNotes.cards.length > 0 && (
-              <div className="flex items-center justify-between rounded-md border border-[var(--bento-border)] bg-[var(--bento-well)] px-2.5 py-1.5 text-[10.5px]">
-                <span className="text-[var(--bento-fg-muted)]">Detected layout</span>
+              <div className="flex items-center justify-between rounded-xl border border-[var(--bento-border)] bg-[var(--bento-well-subtle)] px-3 py-2 text-[11px]">
+                <span className="text-[var(--bento-fg-muted)]">Auto-detected layout</span>
                 <span className="font-semibold text-[var(--bento-fg)]">
                   {parsedIntentDef.label} · {parsedNotes.cards.length} cards
                 </span>
@@ -195,13 +191,13 @@ export function EntryView({
             )}
           </div>
 
-          <footer className="sticky bottom-0 z-10 shrink-0 border-t border-[var(--bento-border)] bg-[var(--bento-bg)] px-3 py-2.5">
+          <footer className="sticky bottom-0 z-10 shrink-0 border-t border-[var(--bento-border)] bg-[var(--bento-bg)] px-3.5 py-2.5">
             <button
               type="button"
               data-testid="btn-build-from-notes"
               disabled={isBusy || parsedNotes.cards.length === 0}
               onClick={() => onBuildFromNotes(notesDraft)}
-              className="flex h-[34px] w-full items-center justify-center gap-1.5 rounded-md bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              className="flex h-[36px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>Build Slide from Notes</span>
@@ -211,11 +207,10 @@ export function EntryView({
       ) : (
         <>
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-            {/* Question-Driven Layout Gallery */}
-            <div className="space-y-2 px-3 py-2.5">
+            <div className="space-y-2.5 px-3.5 py-3">
               <div className="flex items-baseline justify-between">
                 <span className="text-[11.5px] font-medium text-[var(--bento-fg-muted)]">
-                  What do you want to show?
+                  Choose a layout mood
                 </span>
               </div>
 
@@ -227,18 +222,17 @@ export function EntryView({
             </div>
           </div>
 
-          {/* Single Clean Primary Footer (only shows secondary Auto-Fit when a single shape is selected!) */}
-          <footer className="sticky bottom-0 z-10 flex shrink-0 flex-col gap-1.5 border-t border-[var(--bento-border)] bg-[var(--bento-bg)] px-3 py-2.5">
+          <footer className="sticky bottom-0 z-10 flex shrink-0 flex-col gap-1.5 border-t border-[var(--bento-border)] bg-[var(--bento-bg)] px-3.5 py-2.5">
             {canMosaikafy && selection ? (
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={onMosaikafySelected}
                 data-testid="btn-mosaikafy-selected"
-                className="flex h-[34px] w-full items-center justify-center gap-1.5 rounded-md bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                className="flex h-[36px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Mosaika-fy {selection.selectedShapeCount} Selected Shapes</span>
+                <span>Mosaika-fy {selection.selectedShapeCount} Shapes</span>
               </button>
             ) : hasSingleShape ? (
               <>
@@ -247,7 +241,7 @@ export function EntryView({
                   disabled={isBusy}
                   onClick={onCreateInSelected}
                   data-testid="btn-create-bento"
-                  className="flex h-[34px] w-full items-center justify-center rounded-md bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  className="flex h-[36px] w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Fit {intentDef.label} to Selection
                 </button>
@@ -256,7 +250,7 @@ export function EntryView({
                   disabled={isBusy}
                   onClick={onAutoFitSlide}
                   data-testid="btn-autofit-slide"
-                  className="flex h-[30px] w-full items-center justify-center rounded-md border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] px-3 text-[11.5px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-well)] disabled:opacity-40 cursor-pointer"
+                  className="flex h-[32px] w-full cursor-pointer items-center justify-center rounded-xl border border-[var(--bento-border)] bg-[var(--bento-well)] px-3 text-[11.5px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-hover)] disabled:opacity-40"
                 >
                   Fill Whole Slide Instead
                 </button>
@@ -267,7 +261,7 @@ export function EntryView({
                 disabled={isBusy}
                 onClick={onAutoFitSlide}
                 data-testid="btn-create-bento"
-                className="flex h-[34px] w-full items-center justify-center rounded-md bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                className="flex h-[36px] w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Create {intentDef.label} Slide
               </button>

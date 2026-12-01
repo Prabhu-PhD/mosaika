@@ -62,7 +62,7 @@ export function ActionRow({
 
   const hasMissing = missingCount > 0;
 
-  // InfoGen Warm Amber Alert Takeover when slide cards have been deleted (ig-alert-warn)
+  // Warm alert takeover ONLY when slide cards were actually deleted
   if (hasMissing) {
     return (
       <footer
@@ -70,22 +70,22 @@ export function ActionRow({
         aria-label="Missing cards recovery"
         style={{
           background: 'var(--bento-warn-bg)',
-          borderTop: '2px solid var(--bento-warn-border)',
+          borderTop: '1px solid var(--bento-warn-border)',
           color: 'var(--bento-warn-text)',
         }}
-        className="sticky bottom-0 z-10 flex shrink-0 flex-col gap-1.5 px-3 py-2.5"
+        className="sticky bottom-0 z-10 flex shrink-0 flex-col gap-2 px-3.5 py-2.5"
       >
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-[12px] font-semibold">
+          <span className="text-[11.5px] font-semibold">
             {missingCount} {missingCount === 1 ? 'card' : 'cards'} removed from slide
           </span>
-          <span className="font-mono text-[10.5px] opacity-80">{formatted}</span>
+          <span className="font-mono text-[10px] opacity-75">{formatted}</span>
         </div>
         <button
           type="button"
           onClick={onReflowGaps}
           data-testid="btn-reflow-gaps"
-          className="flex h-[32px] w-full items-center justify-center rounded-[2px] bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] transition-opacity hover:opacity-90"
+          className="flex h-[34px] w-full cursor-pointer items-center justify-center rounded-xl bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] shadow-xs transition-opacity hover:opacity-90"
         >
           Reflow Gaps ({missingCount} missing)
         </button>
@@ -93,84 +93,73 @@ export function ActionRow({
     );
   }
 
-  // InfoGen Sticky Footer anchored by 1px solid --bento-fg hairline
+  // Sleek single-row studio footer
   return (
     <footer
-      aria-label="Seed and Reflow Actions"
-      className="sticky bottom-0 z-10 flex shrink-0 flex-col gap-1.5 border-t border-[var(--bento-fg)] bg-[var(--bento-bg)] px-3 py-2.5"
+      aria-label="Shuffle and Seed Actions"
+      className="sticky bottom-0 z-10 flex shrink-0 items-center gap-1.5 border-t border-[var(--bento-border)] bg-[var(--bento-bg)] px-3.5 py-2.5"
     >
-      <div className="flex min-w-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={onRandomize}
-          data-testid="btn-randomize"
-          className="group flex h-[32px] min-w-0 flex-1 items-center justify-center gap-1 rounded-[2px] bg-[var(--bento-fg)] px-2 text-[11.5px] font-semibold text-[var(--bento-accent-fg)] transition-opacity hover:opacity-90"
-        >
-          <Shuffle className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-active:rotate-45" />
-          <span className="truncate">Randomize</span>
-        </button>
-
-        <div className="flex shrink-0 items-center">
-          <button
-            type="button"
-            onClick={onSeedBack}
-            disabled={!canSeedBack}
-            title="Previous seed"
-            aria-label="Previous seed"
-            data-testid="btn-seed-back"
-            className="flex h-[32px] w-[24px] items-center justify-center rounded-l-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] text-[var(--bento-fg)] hover:bg-[var(--bento-well)] disabled:opacity-35"
-          >
-            <ArrowLeft className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            onClick={onSeedForward}
-            disabled={!canSeedForward}
-            title="Next seed"
-            aria-label="Next seed"
-            data-testid="btn-seed-forward"
-            className="flex h-[32px] w-[24px] items-center justify-center rounded-r-[2px] border border-l-0 border-[var(--bento-border-strong)] bg-[var(--bento-bg)] text-[var(--bento-fg)] hover:bg-[var(--bento-well)] disabled:opacity-35"
-          >
-            <ArrowRight className="h-3 w-3" />
-          </button>
-        </div>
-
-        <div className="relative flex shrink-0 items-center">
-          <input
-            type="text"
-            value={draftCode}
-            onChange={(e) => setDraftCode(e.target.value)}
-            onBlur={commitSeedCode}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.currentTarget.blur();
-              }
-            }}
-            aria-label="Seed Code"
-            title="Editable Seed Code (e.g. B5-48219)"
-            data-testid="input-seed-code"
-            className="h-[32px] w-[78px] rounded-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] pl-1.5 pr-5 font-mono text-[10.5px] font-medium tabular-nums text-[var(--bento-fg)] outline-none focus:border-[var(--bento-fg)]"
-          />
-          <button
-            type="button"
-            onClick={handleCopySeed}
-            title={copied ? 'Copied!' : 'Copy seed code'}
-            aria-label="Copy seed code"
-            className="absolute right-0.5 flex h-5 w-5 items-center justify-center text-[var(--bento-fg-muted)] hover:text-[var(--bento-fg)]"
-          >
-            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-          </button>
-        </div>
-      </div>
-
       <button
         type="button"
-        onClick={onReflowGaps}
-        data-testid="btn-reflow-gaps"
-        className="flex h-[26px] w-full items-center justify-center rounded-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] text-[11.5px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-well)]"
+        onClick={onRandomize}
+        data-testid="btn-randomize"
+        className="group flex h-[34px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--bento-fg)] px-3 text-[12px] font-semibold text-[var(--bento-accent-fg)] shadow-xs transition-opacity hover:opacity-90"
       >
-        Reflow Gaps
+        <Shuffle className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-active:rotate-45" />
+        <span className="truncate">Shuffle</span>
       </button>
+
+      <div className="flex shrink-0 items-center rounded-xl border border-[var(--bento-border)] bg-[var(--bento-well)] p-0.5">
+        <button
+          type="button"
+          onClick={onSeedBack}
+          disabled={!canSeedBack}
+          title="Previous layout"
+          aria-label="Previous layout"
+          data-testid="btn-seed-back"
+          className="flex h-[28px] w-[26px] cursor-pointer items-center justify-center rounded-lg text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-bg)] disabled:cursor-not-allowed disabled:opacity-35"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onSeedForward}
+          disabled={!canSeedForward}
+          title="Next layout"
+          aria-label="Next layout"
+          data-testid="btn-seed-forward"
+          className="flex h-[28px] w-[26px] cursor-pointer items-center justify-center rounded-lg text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-bg)] disabled:cursor-not-allowed disabled:opacity-35"
+        >
+          <ArrowRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="relative flex shrink-0 items-center">
+        <input
+          type="text"
+          value={draftCode}
+          onChange={(e) => setDraftCode(e.target.value)}
+          onBlur={commitSeedCode}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.currentTarget.blur();
+            }
+          }}
+          aria-label="Layout Seed Code"
+          title="Layout seed code (click to edit or copy)"
+          data-testid="input-seed-code"
+          className="h-[34px] w-[80px] rounded-xl border border-[var(--bento-border)] bg-[var(--bento-well)] pl-2 pr-6 font-mono text-[10px] font-medium tabular-nums text-[var(--bento-fg-muted)] outline-none transition-colors focus:border-[var(--bento-border-strong)] focus:bg-[var(--bento-bg)] focus:text-[var(--bento-fg)]"
+        />
+        <button
+          type="button"
+          onClick={handleCopySeed}
+          title={copied ? 'Copied!' : 'Copy layout code'}
+          aria-label="Copy layout code"
+          className="absolute right-1.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded text-[var(--bento-fg-muted)] transition-colors hover:text-[var(--bento-fg)]"
+        >
+          {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+        </button>
+      </div>
     </footer>
   );
 }

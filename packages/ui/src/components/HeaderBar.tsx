@@ -28,27 +28,31 @@ export function HeaderBar({
 
   return (
     <header
-      className="flex h-[38px] shrink-0 items-center justify-between border-b border-[var(--bento-border)] bg-[var(--bento-bg)] px-3"
+      className="flex h-[44px] shrink-0 items-center justify-between border-b border-[var(--bento-border)] bg-[var(--bento-bg)] px-3.5"
       aria-label="Mosaika Header"
     >
-      <div className="flex items-center gap-1.5">
-        <span className="flex h-5 w-5 items-center justify-center rounded-[2px] bg-[var(--bento-fg)] text-[var(--bento-accent-fg)]">
+      <div className="flex items-center gap-2">
+        <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--bento-fg)] text-[var(--bento-accent-fg)] shadow-xs">
           <MosaikaLogo className="h-3.5 w-3.5" />
         </span>
         <span
           data-testid="mosaika-wordmark"
-          className="text-[13.5px] font-semibold tracking-[-0.015em] text-[var(--bento-fg)]"
+          className="text-[13.5px] font-semibold tracking-[-0.02em] text-[var(--bento-fg)]"
         >
           Mosaika
         </span>
-        <span className="rounded-[2px] border border-[var(--bento-border)] px-1.5 font-mono text-[9.5px] leading-[15px] uppercase tracking-[0.04em] tabular-nums text-[var(--bento-fg-muted)]">
-          {activeCardCount !== undefined ? `${activeCardCount} cards` : 'Swiss Grid'}
+        <span className="rounded-full bg-[var(--bento-well)] px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-[var(--bento-fg-muted)]">
+          {activeCardCount !== undefined ? `${activeCardCount} cards` : 'Studio'}
         </span>
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1.5">
         {showUndoRedo && (
-          <div className="flex items-center" role="group" aria-label="In-pane history">
+          <div
+            className="flex items-center rounded-lg border border-[var(--bento-border)] bg-[var(--bento-well)] p-0.5"
+            role="group"
+            aria-label="In-pane history"
+          >
             <button
               type="button"
               onClick={onUndo}
@@ -56,9 +60,9 @@ export function HeaderBar({
               title="Undo (Ctrl+Z)"
               aria-label="Undo"
               data-testid="btn-undo"
-              className="flex h-6 w-6 items-center justify-center rounded-l-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-well)] disabled:cursor-not-allowed disabled:opacity-35"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-bg)] disabled:cursor-not-allowed disabled:opacity-35"
             >
-              <Undo2 className="h-3 w-3" />
+              <Undo2 className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
@@ -67,9 +71,9 @@ export function HeaderBar({
               title="Redo (Ctrl+Shift+Z)"
               aria-label="Redo"
               data-testid="btn-redo"
-              className="flex h-6 w-6 items-center justify-center rounded-r-[2px] border border-l-0 border-[var(--bento-border-strong)] bg-[var(--bento-bg)] text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-well)] disabled:cursor-not-allowed disabled:opacity-35"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-bg)] disabled:cursor-not-allowed disabled:opacity-35"
             >
-              <Redo2 className="h-3 w-3" />
+              <Redo2 className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
@@ -82,10 +86,9 @@ export function HeaderBar({
             title="Sync selection from active slide"
             aria-label="Sync selection"
             data-testid="btn-sync"
-            className="flex h-6 items-center gap-1 rounded-[2px] border border-[var(--bento-border-strong)] bg-[var(--bento-bg)] px-2 text-[11px] font-medium text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-well)] disabled:opacity-50"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--bento-border)] bg-[var(--bento-well)] text-[var(--bento-fg)] transition-colors hover:bg-[var(--bento-hover)] disabled:opacity-50"
           >
-            <RefreshCw className={`h-3 w-3 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>Sync</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
           </button>
         )}
       </div>

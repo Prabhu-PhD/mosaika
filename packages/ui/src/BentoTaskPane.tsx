@@ -1071,18 +1071,18 @@ export function BentoTaskPane({
                 }}
                 onMatchStyle={handleMatchIntentStyle}
               />
-              <div className="flex items-center justify-between border-b border-[var(--bento-border)] bg-[var(--bento-well)] px-3 py-1">
+              <div className="flex items-center justify-between border-b border-[var(--bento-border)] bg-[var(--bento-well-subtle)] px-3.5 py-1.5">
                 <button
                   type="button"
                   onClick={() => setIsLibraryBrowserOpen(false)}
                   data-testid="btn-library-back-to-editor"
-                  className="flex items-center gap-1 text-[10.5px] font-semibold text-[var(--bento-fg)] hover:underline"
+                  className="flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[var(--bento-fg)] hover:opacity-75"
                 >
-                  <ArrowLeft className="h-3 w-3" />
+                  <ArrowLeft className="h-3.5 w-3.5" />
                   <span>Back to Editor</span>
                 </button>
-                <span className="font-mono text-[9.5px] uppercase tracking-[0.04em] text-[var(--bento-fg-muted)]">
-                  Click swatch to swap
+                <span className="text-[10px] font-medium text-[var(--bento-fg-muted)]">
+                  Click any layout to swap
                 </span>
               </div>
             </div>
@@ -1126,6 +1126,7 @@ export function BentoTaskPane({
                 missingSlotIds={missingSlotIds}
                 selectedSlotIds={selectedSlots}
                 isDarkTheme={theme === 'dark'}
+                brandAccentHex={brandAccentHex}
                 onSelectSlots={setSelectedSlots}
                 onToggleLock={handleToggleLock}
                 onToggleHero={handleToggleHero}

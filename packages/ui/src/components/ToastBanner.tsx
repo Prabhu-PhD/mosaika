@@ -69,7 +69,7 @@ export function ToastBanner({ notice, onDismiss }: ToastBannerProps) {
   const toneStyle: React.CSSProperties =
     notice.kind === 'error'
       ? {
-          background: 'var(--bento-bg)',
+          background: 'var(--bento-danger-bg)',
           borderColor: 'var(--bento-danger)',
           color: 'var(--bento-danger)',
         }
@@ -93,34 +93,36 @@ export function ToastBanner({ notice, onDismiss }: ToastBannerProps) {
         : Info;
 
   return (
-    <div
-      key={notice.id}
-      role="status"
-      aria-live="polite"
-      data-testid="bento-toast"
-      onMouseEnter={handlePause}
-      onMouseLeave={handleResume}
-      style={toneStyle}
-      className="bento-toast-container relative shrink-0 overflow-hidden border-b px-3 py-2 text-[11.5px] leading-snug"
-    >
-      <div className="flex items-start gap-2">
-        <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <p className="min-w-0 flex-1 break-words">{notice.message}</p>
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label="Dismiss notification"
-          className="shrink-0 p-0.5 opacity-60 transition-opacity hover:opacity-100"
-        >
-          <X className="h-3 w-3" />
-        </button>
+    <div className="shrink-0 bg-[var(--bento-bg)] px-3.5 pt-2">
+      <div
+        key={notice.id}
+        role="status"
+        aria-live="polite"
+        data-testid="bento-toast"
+        onMouseEnter={handlePause}
+        onMouseLeave={handleResume}
+        style={toneStyle}
+        className="bento-toast-container relative overflow-hidden rounded-xl border px-3 py-2 text-[11.5px] leading-snug shadow-xs"
+      >
+        <div className="flex items-start gap-2">
+          <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <p className="min-w-0 flex-1 break-words font-medium">{notice.message}</p>
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss notification"
+            className="shrink-0 cursor-pointer rounded p-0.5 opacity-60 transition-opacity hover:opacity-100"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+        {durationMs > 0 && (
+          <div
+            className="bento-toast-progress absolute bottom-0 left-0 right-0 h-[2px] bg-[var(--bento-fg)] opacity-35"
+            style={{ '--toast-duration': `${durationMs}ms` } as React.CSSProperties}
+          />
+        )}
       </div>
-      {durationMs > 0 && (
-        <div
-          className="bento-toast-progress absolute bottom-0 left-0 right-0 h-[2px] bg-[var(--bento-fg)] opacity-45"
-          style={{ '--toast-duration': `${durationMs}ms` } as React.CSSProperties}
-        />
-      )}
     </div>
   );
 }
