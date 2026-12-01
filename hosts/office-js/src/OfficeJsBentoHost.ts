@@ -33,6 +33,17 @@ import {
 
 const DEFAULT_SLIDE_BOUNDS: RectPt = { left: 0, top: 0, width: 960, height: 540 };
 
+async function loadTagsForShapes(
+  context: OfficeRequestContext,
+  shapes: readonly OfficeShape[]
+): Promise<void> {
+  if (shapes.length === 0) return;
+  for (const sh of shapes) {
+    sh.tags.load('key,value');
+  }
+  await context.sync();
+}
+
 function getTagMap(shape: OfficeShape): Map<string, string> {
   const map = new Map<string, string>();
   const items = shape.tags?.items ?? [];
@@ -211,13 +222,14 @@ export class OfficeJsBentoHost implements IBentoHost {
       }
 
       const selectedShapes = context.presentation.getSelectedShapes();
-      // Load ONLY universally supported base geometry + tags first so freshly drawn
+      // Load ONLY universally supported base geometry first so freshly drawn
       // rectangles, pictures, lines, or PowerPointApi 1.4 shapes never throw on load.
-      selectedShapes.load('items/id,items/left,items/top,items/width,items/height,items/tags/items');
-      slide.shapes.load('items/id,items/left,items/top,items/width,items/height,items/tags/items');
+      selectedShapes.load('items/id,items/left,items/top,items/width,items/height');
+      slide.shapes.load('items/id,items/left,items/top,items/width,items/height');
       await context.sync();
 
       const selItems = selectedShapes.items ?? [];
+      await loadTagsForShapes(context, [...selItems, ...(slide.shapes.items ?? [])]);
       let activeBentoId: string | undefined;
 
       for (const sh of selItems) {
@@ -335,15 +347,19 @@ export class OfficeJsBentoHost implements IBentoHost {
         throw new Error('No active PowerPoint slide found.');
       }
 
-      slide.shapes.load('items/id,items/name,items/left,items/top,items/width,items/height,items/tags/items');
+      slide.shapes.load('items/id,items/name,items/left,items/top,items/width,items/height');
 
       let selectedShapes = null;
       if (diff.deletePlaceholderSelection) {
         selectedShapes = context.presentation.getSelectedShapes();
-        selectedShapes.load('items/id,items/tags/items');
+        selectedShapes.load('items/id');
       }
 
       await context.sync();
+      await loadTagsForShapes(context, [
+        ...(slide.shapes.items ?? []),
+        ...(selectedShapes?.items ?? []),
+      ]);
 
       // Best-effort load of fill/text only when retiring cards (avoids throwing on pictures/lines/icons)
       if (diff.retireSlotIds.length > 0) {
@@ -473,8 +489,9 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load('items/id,items/tags/items');
+      slide.shapes.load('items/id');
       await context.sync();
+      await loadTagsForShapes(context, slide.shapes.items ?? []);
 
       const bySlot = new Map<string, OfficeShape>();
       for (const sh of slide.shapes.items ?? []) {
@@ -528,11 +545,13 @@ export class OfficeJsBentoHost implements IBentoHost {
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
       const selected = context.presentation.getSelectedShapes();
-      selected.load(
-        'items/id,items/tags/items,items/fill/type,items/fill/foregroundColor,items/lineFormat/visible,items/lineFormat/color,items/lineFormat/weight,items/lineFormat/transparency,items/lineFormat/dashStyle,items/textFrame/textRange/font/color'
-      );
-      slide.shapes.load('items/id,items/tags/items,items/fill/type');
+      selected.load('items/id');
+      slide.shapes.load('items/id');
       await context.sync();
+      await loadTagsForShapes(context, [
+        ...(selected.items ?? []),
+        ...(slide.shapes.items ?? []),
+      ]);
 
       const source = (selected.items ?? []).find(
         (sh) => readTag(getTagMap(sh), BENTO_TAGS.ID) === bentoId
@@ -541,23 +560,58 @@ export class OfficeJsBentoHost implements IBentoHost {
         throw new Error('Select a card inside the active Mosaika grid first.');
       }
 
+      source.fill.load('type,foregroundColor');
+      source.lineFormat.load('visible,color,weight,dashStyle');
+      await context.sync();
+
+      let sourceFontColor = '#111827';
+      try {
+        source.textFrame?.textRange?.font?.load('color');
+        await context.sync();
+        sourceFontColor = source.textFrame?.textRange?.font?.color ?? '#111827';
+      } catch {
+        // Ignore when source shape has no text
+      }
+
       const styleSpec: CellStyleSpec = {
         slotId: '',
         fillHex: source.fill.type === 'NoFill' ? null : (source.fill.foregroundColor ?? '#F4F5F7'),
         borderColorHex: source.lineFormat.visible ? (source.lineFormat.color ?? null) : null,
         borderWeightPt: source.lineFormat.weight ?? 0,
-        borderTransparency: source.lineFormat.transparency ?? 0,
+        borderTransparency: 0,
         borderDashed: source.lineFormat.dashStyle === 'Dash',
-        textColorHex: source.textFrame?.textRange?.font?.color ?? '#111827',
+        textColorHex: sourceFontColor,
       };
 
+      const targets: OfficeShape[] = [];
       for (const sh of slide.shapes.items ?? []) {
         if (sh.id === source.id) continue;
         if (readTag(getTagMap(sh), BENTO_TAGS.ID) !== bentoId) continue;
-        applyCellStyleToShape(sh, styleSpec);
+        targets.push(sh);
       }
 
-      await context.sync();
+      if (targets.length > 0) {
+        try {
+          for (const sh of targets) {
+            sh.fill.load('type');
+          }
+          await context.sync();
+        } catch {
+          // Proceed if fill/type unavailable
+        }
+        for (const sh of targets) {
+          applyCellStyleToShape(sh, styleSpec);
+        }
+        await context.sync();
+        try {
+          for (const sh of targets) {
+            applyCellFontColorToShape(sh, styleSpec);
+          }
+          await context.sync();
+        } catch {
+          // Ignore font color failure on empty shapes
+        }
+      }
     });
   }
 
@@ -667,8 +721,9 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load('items/id,items/tags/items');
+      slide.shapes.load('items/id');
       await context.sync();
+      await loadTagsForShapes(context, slide.shapes.items ?? []);
 
       const bySlot = new Map<string, OfficeShape>();
       for (const sh of slide.shapes.items ?? []) {
@@ -696,8 +751,9 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load('items/id,items/tags/items');
+      slide.shapes.load('items/id');
       await context.sync();
+      await loadTagsForShapes(context, slide.shapes.items ?? []);
 
       for (const sh of slide.shapes.items ?? []) {
         if (readTag(getTagMap(sh), BENTO_TAGS.ID) === bentoId) {
@@ -716,8 +772,9 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load('items/id,items/name,items/left,items/top,items/width,items/height,items/tags/items');
+      slide.shapes.load('items/id,items/name,items/left,items/top,items/width,items/height');
       await context.sync();
+      await loadTagsForShapes(context, slide.shapes.items ?? []);
 
       const byId = new Map<string, OfficeShape>();
       for (const sh of slide.shapes.items ?? []) {
@@ -792,8 +849,9 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load('items/id,items/tags/items');
+      slide.shapes.load('items/id');
       await context.sync();
+      await loadTagsForShapes(context, slide.shapes.items ?? []);
 
       for (const sh of slide.shapes.items ?? []) {
         const tags = getTagMap(sh);
@@ -820,8 +878,9 @@ export class OfficeJsBentoHost implements IBentoHost {
       const { slide } = await this.resolveActiveSlideAndBounds(context, has110);
       if (!slide) throw new Error('No active PowerPoint slide found.');
 
-      slide.shapes.load('items/id,items/tags/items');
+      slide.shapes.load('items/id');
       await context.sync();
+      await loadTagsForShapes(context, slide.shapes.items ?? []);
 
       const bentoShapes = (slide.shapes.items ?? []).filter(
         (sh) => readTag(getTagMap(sh), BENTO_TAGS.ID) === bentoId
@@ -882,8 +941,9 @@ export class OfficeJsBentoHost implements IBentoHost {
         );
         const texts: Record<string, string> = {};
         if (slide) {
-          slide.shapes.load('items/id,items/tags/items');
+          slide.shapes.load('items/id');
           await context.sync();
+          await loadTagsForShapes(context, slide.shapes.items ?? []);
           const matched: Array<{ sh: OfficeShape; sid: string }> = [];
           for (const sh of slide.shapes.items ?? []) {
             const tags = getTagMap(sh);
