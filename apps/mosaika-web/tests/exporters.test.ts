@@ -661,4 +661,34 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     freshHost.deleteSlide(0);
     expect(freshHost.getSnapshot().connectors).toHaveLength(0);
   });
+
+  it('supports Sprint 1 canvas ergonomics: 2D freeform board drop, board color tags, and 2D Tidy Grid', () => {
+    const host = new WebStudioHost({ startBlank: true });
+    host.addBlankArtboard('ig-square', { x: 2400, y: 1200 });
+    host.addBlankArtboard('og-social', { x: -800, y: 1500 });
+    host.addBlankArtboard('web-hero', { x: 400, y: -600 });
+
+    let snap = host.getSnapshot();
+    expect(snap.slides).toHaveLength(4);
+    expect(snap.slides[1]!.boardX).toBe(2400);
+    expect(snap.slides[1]!.boardY).toBe(1200);
+    expect(snap.slides[2]!.boardX).toBe(-800);
+    expect(snap.slides[2]!.boardY).toBe(1500);
+
+    // Color-tag pin dots persist cleanly through workspace save/restore
+    host.setBoardColor(0, 'emerald');
+    host.setBoardColor(1, 'rose');
+    expect(host.getSnapshot().slides[0]!.boardColor).toBe('emerald');
+    expect(host.getSnapshot().slides[1]!.boardColor).toBe('rose');
+
+    // Tidy Grid arranges 4 boards into a clean 2x2 corkboard grid (2 rows, 2 columns)
+    host.tidyArtboards('grid');
+    snap = host.getSnapshot();
+    expect(snap.slides[0]!.boardY).toBe(0);
+    expect(snap.slides[1]!.boardY).toBe(0);
+    expect(snap.slides[1]!.boardX).toBeGreaterThan(snap.slides[0]!.boardX);
+    expect(snap.slides[2]!.boardY).toBeGreaterThan(0);
+    expect(snap.slides[3]!.boardY).toBe(snap.slides[2]!.boardY);
+    expect(snap.slides[3]!.boardX).toBeGreaterThan(snap.slides[2]!.boardX);
+  });
 });

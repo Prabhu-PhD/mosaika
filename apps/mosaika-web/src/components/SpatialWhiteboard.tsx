@@ -8,11 +8,13 @@ import {
   Maximize2,
   Minus,
   Plus,
+  Rows3,
   Sparkles,
   X,
 } from 'lucide-react';
 import { exportToSvg } from '../exporters.js';
 import type {
+  BoardTagColorId,
   NodePortSide,
   StickyColorId,
   StudioConnector,
@@ -30,6 +32,7 @@ export interface SpatialWhiteboardProps {
   previewMode: 'desktop' | 'mobile';
   focusSignal: number;
   fitAllSignal?: number;
+  rightOffsetPx?: number;
   onSelectCards: (ids: string[]) => void;
   onUpdateCardText: (cardId: string, text: string) => void;
   onSetCardImage: (cardId: string, dataUrl: string) => void;
@@ -98,6 +101,22 @@ const STICKY_STYLES: Record<
 };
 
 const STICKY_COLOR_ORDER: readonly StickyColorId[] = ['butter', 'mint', 'sky', 'blush', 'lilac'];
+const BOARD_TAG_ORDER: readonly BoardTagColorId[] = [
+  'none',
+  'cobalt',
+  'amber',
+  'emerald',
+  'rose',
+  'violet',
+];
+const BOARD_TAG_HEX: Record<BoardTagColorId, string> = {
+  none: 'transparent',
+  cobalt: '#2563EB',
+  amber: '#F59E0B',
+  emerald: '#10B981',
+  rose: '#F43F5E',
+  violet: '#8B5CF6',
+};
 const PORT_SIDES: readonly NodePortSide[] = ['top', 'right', 'bottom', 'left'];
 
 interface SpatialNodeBox {
@@ -214,6 +233,7 @@ export function SpatialWhiteboard({
   previewMode,
   focusSignal,
   fitAllSignal = 0,
+  rightOffsetPx = 16,
   onSelectCards,
   onUpdateCardText,
   onSetCardImage,
@@ -248,6 +268,7 @@ export function SpatialWhiteboard({
     startClientY: number;
     origX: number;
     origY: number;
+    moved: boolean;
   } | null>(null);
 
   const [stickyDrag, setStickyDrag] = useState<{
@@ -377,35 +398,109 @@ export function SpatialWhiteboard({
     [host, snapshot.version]
   );
 
-  // Wheel pan & Ctrl/Cmd+Wheel cursor-centered zoom
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setSmoothCamera(false);
-    const rect = viewportRef.current?.getBoundingClientRect();
-    if (!rect) return;
+  // Native non-passive Wheel + Trackpad Pinch + Two-Finger Touch Pinch (never zooms browser window!)
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
 
-    if (e.ctrlKey || e.metaKey) {
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      const factor = Math.exp(-e.deltaY * 0.0022);
-      setCamera((prev) => {
-        const nextZoom = clampZoom(prev.zoom * factor);
-        const worldX = (mx - prev.panX) / prev.zoom;
-        const worldY = (my - prev.panY) / prev.zoom;
-        return {
-          zoom: nextZoom,
-          panX: Math.round(mx - worldX * nextZoom),
-          panY: Math.round(my - worldY * nextZoom),
-        };
-      });
-    } else {
-      setCamera((prev) => ({
-        ...prev,
-        panX: Math.round(prev.panX - e.deltaX),
-        panY: Math.round(prev.panY - e.deltaY),
-      }));
-    }
-  };
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setSmoothCamera(false);
+      const rect = el.getBoundingClientRect();
+
+      if (e.ctrlKey || e.metaKey) {
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const clampedDy = Math.max(-120, Math.min(120, e.deltaY));
+        const factor = Math.exp(-clampedDy * 0.0085);
+        setCamera((prev) => {
+          const nextZoom = clampZoom(prev.zoom * factor);
+          const worldX = (mx - prev.panX) / prev.zoom;
+          const worldY = (my - prev.panY) / prev.zoom;
+          return {
+            zoom: nextZoom,
+            panX: Math.round(mx - worldX * nextZoom),
+            panY: Math.round(my - worldY * nextZoom),
+          };
+        });
+      } else {
+        setCamera((prev) => ({
+          ...prev,
+          panX: Math.round(prev.panX - e.deltaX),
+          panY: Math.round(prev.panY - e.deltaY),
+        }));
+      }
+    };
+
+    let pinchState: { dist: number; midX: number; midY: number } | null = null;
+    const getTouchPair = (touches: TouchList) => {
+      if (touches.length < 2) return null;
+      const t0 = touches[0]!;
+      const t1 = touches[1]!;
+      return {
+        dist: Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)),
+        midX: (t0.clientX + t1.clientX) / 2,
+        midY: (t0.clientY + t1.clientY) / 2,
+      };
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        setSmoothCamera(false);
+        pinchState = getTouchPair(e.touches);
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchState) {
+        e.preventDefault();
+        const next = getTouchPair(e.touches);
+        if (!next) return;
+        const rect = el.getBoundingClientRect();
+        const ratio = next.dist / pinchState.dist;
+        const dMidX = next.midX - pinchState.midX;
+        const dMidY = next.midY - pinchState.midY;
+        const mx = next.midX - rect.left;
+        const my = next.midY - rect.top;
+        setCamera((prev) => {
+          const nextZoom = clampZoom(prev.zoom * ratio);
+          const worldX = (mx - (prev.panX + dMidX)) / prev.zoom;
+          const worldY = (my - (prev.panY + dMidY)) / prev.zoom;
+          return {
+            zoom: nextZoom,
+            panX: Math.round(mx - worldX * nextZoom),
+            panY: Math.round(my - worldY * nextZoom),
+          };
+        });
+        pinchState = next;
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinchState = null;
+    };
+
+    const preventGesture = (e: Event) => {
+      e.preventDefault();
+    };
+
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd);
+    el.addEventListener('gesturestart', preventGesture, { passive: false });
+    el.addEventListener('gesturechange', preventGesture, { passive: false });
+
+    return () => {
+      el.removeEventListener('wheel', onNativeWheel);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('gesturestart', preventGesture);
+      el.removeEventListener('gesturechange', preventGesture);
+    };
+  }, [previewMode]);
 
   // Map every Artboard & Sticky Note to its world-space bounding box for Node Connectors
   const nodeBoxes = useMemo<Map<string, SpatialNodeBox>>(() => {
@@ -499,8 +594,14 @@ export function SpatialWhiteboard({
           panY: Math.round(panDrag.origPanY + dy),
         }));
       } else if (boardDrag) {
-        const dx = (e.clientX - boardDrag.startClientX) / camera.zoom;
-        const dy = (e.clientY - boardDrag.startClientY) / camera.zoom;
+        const rawDx = e.clientX - boardDrag.startClientX;
+        const rawDy = e.clientY - boardDrag.startClientY;
+        if (!boardDrag.moved && Math.hypot(rawDx, rawDy) < 5) return;
+        if (!boardDrag.moved) {
+          setBoardDrag((prev) => (prev ? { ...prev, moved: true } : null));
+        }
+        const dx = rawDx / camera.zoom;
+        const dy = rawDy / camera.zoom;
         host.moveArtboard(boardDrag.index, boardDrag.origX + dx, boardDrag.origY + dy, false);
       } else if (stickyDrag) {
         const dx = (e.clientX - stickyDrag.startClientX) / camera.zoom;
@@ -530,9 +631,15 @@ export function SpatialWhiteboard({
 
     const onUp = (e: PointerEvent) => {
       if (boardDrag) {
-        const dx = (e.clientX - boardDrag.startClientX) / camera.zoom;
-        const dy = (e.clientY - boardDrag.startClientY) / camera.zoom;
-        host.moveArtboard(boardDrag.index, boardDrag.origX + dx, boardDrag.origY + dy, true);
+        const rawDx = e.clientX - boardDrag.startClientX;
+        const rawDy = e.clientY - boardDrag.startClientY;
+        if (boardDrag.moved || Math.hypot(rawDx, rawDy) >= 5) {
+          const dx = rawDx / camera.zoom;
+          const dy = rawDy / camera.zoom;
+          host.moveArtboard(boardDrag.index, boardDrag.origX + dx, boardDrag.origY + dy, true);
+        } else if (boardDrag.index !== snapshot.activeSlideIndex) {
+          host.selectSlide(boardDrag.index);
+        }
       } else if (stickyDrag) {
         const dx = (e.clientX - stickyDrag.startClientX) / camera.zoom;
         const dy = (e.clientY - stickyDrag.startClientY) / camera.zoom;
@@ -683,7 +790,18 @@ export function SpatialWhiteboard({
     <div
       ref={viewportRef}
       data-testid="spatial-whiteboard-stage"
-      onWheel={handleWheel}
+      onDoubleClick={(e) => {
+        // Double-click empty whiteboard background to drop a new Artboard right there like a sticky note!
+        const target = e.target as HTMLElement;
+        const isBackground = target === e.currentTarget || target.dataset.whiteboardBg === '1';
+        if (!isBackground) return;
+        const worldPt = clientToWorldPt(e.clientX, e.clientY);
+        host.addBlankArtboard(undefined, {
+          x: worldPt.x - snapshot.canvasWidth / 2,
+          y: worldPt.y - snapshot.canvasHeight / 2,
+        });
+        onToast('Placed new blank Artboard on whiteboard.');
+      }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -731,6 +849,7 @@ export function SpatialWhiteboard({
         backgroundImage: `radial-gradient(${dotColor} 1.3px, transparent 1.3px)`,
         backgroundSize: `${dotStep}px ${dotStep}px`,
         backgroundPosition: `${camera.panX % dotStep}px ${camera.panY % dotStep}px`,
+        touchAction: 'none',
       }}
     >
       {/* Infinite World Layer */}
@@ -750,6 +869,7 @@ export function SpatialWhiteboard({
           const isRenaming = renamingBoardIdx === idx;
           const headerInvScale = Math.max(1, Math.min(2.1, 1 / Math.max(0.32, camera.zoom)));
           const boardSnap = allBoardSnapshots[idx];
+          const tagHex = BOARD_TAG_HEX[slide.boardColor] ?? 'transparent';
 
           return (
             <div
@@ -763,15 +883,32 @@ export function SpatialWhiteboard({
                 height: slide.canvasHeight,
                 zIndex: isActive ? 10 : 5,
                 outline:
-                  connectingDraft?.hoverTargetId === slide.id ? '4px solid #0EA5E9' : undefined,
+                  connectingDraft?.hoverTargetId === slide.id
+                    ? '4px solid #0EA5E9'
+                    : slide.boardColor !== 'none'
+                      ? `3px solid ${tagHex}`
+                      : undefined,
                 outlineOffset: '4px',
                 borderRadius: '14px',
               }}
+              onPointerDown={(e) => {
+                // Sticky-style direct drag: drag ANY inactive Artboard directly from its body (or Alt+Drag active board!)
+                if (e.button !== 0) return;
+                if (!isActive || e.altKey) {
+                  e.stopPropagation();
+                  setSmoothCamera(false);
+                  setBoardDrag({
+                    index: idx,
+                    startClientX: e.clientX,
+                    startClientY: e.clientY,
+                    origX: slide.boardX,
+                    origY: slide.boardY,
+                    moved: false,
+                  });
+                }
+              }}
               onClick={(e) => {
                 e.stopPropagation();
-                if (!isActive) {
-                  host.selectSlide(idx);
-                }
               }}
             >
               {/* Draggable Figma-Style Floating Artboard Header (stacked cleanly above Artboard surface!) */}
@@ -787,12 +924,18 @@ export function SpatialWhiteboard({
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
-                {/* Left: Drag Handle + Editable Title + Dimensions */}
+                {/* Left: Drag Handle + Sticky Color Tag Dot + Editable Title + Dimensions */}
                 <div
                   className="flex items-center gap-2 min-w-0 cursor-move py-1 pr-2 rounded-lg"
-                  title="Drag to move Artboard on whiteboard"
+                  title="Drag to place Artboard anywhere on whiteboard (or Alt+Drag)"
                   onPointerDown={(e) => {
-                    if (isRenaming || (e.target as HTMLElement).tagName === 'INPUT') return;
+                    if (
+                      isRenaming ||
+                      (e.target as HTMLElement).tagName === 'INPUT' ||
+                      (e.target as HTMLElement).closest('button')
+                    ) {
+                      return;
+                    }
                     e.stopPropagation();
                     setSmoothCamera(false);
                     if (!isActive) host.selectSlide(idx);
@@ -802,10 +945,32 @@ export function SpatialWhiteboard({
                       startClientY: e.clientY,
                       origX: slide.boardX,
                       origY: slide.boardY,
+                      moved: true,
                     });
                   }}
                 >
                   <GripHorizontal className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                  <button
+                    type="button"
+                    data-testid={`board-color-dot-${idx}`}
+                    title="Cycle Artboard color tag"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const curIdx = BOARD_TAG_ORDER.indexOf(slide.boardColor);
+                      const nextColor =
+                        BOARD_TAG_ORDER[(curIdx + 1) % BOARD_TAG_ORDER.length]!;
+                      host.setBoardColor(idx, nextColor);
+                    }}
+                    className="w-3 h-3 rounded-full shrink-0 cursor-pointer transition-transform hover:scale-125"
+                    style={{
+                      backgroundColor:
+                        slide.boardColor === 'none'
+                          ? isDarkTheme
+                            ? 'rgba(255,255,255,0.22)'
+                            : 'rgba(15,23,42,0.18)'
+                          : tagHex,
+                    }}
+                  />
                   {isRenaming ? (
                     <input
                       autoFocus
@@ -1384,8 +1549,10 @@ export function SpatialWhiteboard({
       {showMinimap && (
         <div
           data-testid="whiteboard-minimap"
-          className="absolute bottom-4 right-4 z-20 w-[152px] h-[92px] rounded-xl p-2 shadow-lg cursor-pointer overflow-hidden"
+          className="absolute bottom-4 z-20 w-[152px] h-[92px] rounded-xl p-2 shadow-lg cursor-pointer overflow-hidden"
           style={{
+            right: rightOffsetPx,
+            transition: 'right 200ms ease',
             backgroundColor: uiGlass,
             backdropFilter: 'blur(16px)',
             border: `1px solid ${uiBorder}`,
@@ -1410,20 +1577,28 @@ export function SpatialWhiteboard({
             viewBox={`${minimapBounds.minX} ${minimapBounds.minY} ${minimapBounds.width} ${minimapBounds.height}`}
             className="w-full h-full block"
           >
-            {snapshot.slides.map((b, i) => (
-              <rect
-                key={b.id}
-                x={b.boardX}
-                y={b.boardY}
-                width={b.canvasWidth}
-                height={b.canvasHeight}
-                rx={40}
-                fill={i === snapshot.activeSlideIndex ? snapshot.brandAccentHex : uiMuted}
-                fillOpacity={i === snapshot.activeSlideIndex ? 0.5 : 0.25}
-                stroke={i === snapshot.activeSlideIndex ? snapshot.brandAccentHex : uiMuted}
-                strokeWidth={28}
-              />
-            ))}
+            {snapshot.slides.map((b, i) => {
+              const col =
+                b.boardColor !== 'none'
+                  ? BOARD_TAG_HEX[b.boardColor]
+                  : i === snapshot.activeSlideIndex
+                    ? snapshot.brandAccentHex
+                    : uiMuted;
+              return (
+                <rect
+                  key={b.id}
+                  x={b.boardX}
+                  y={b.boardY}
+                  width={b.canvasWidth}
+                  height={b.canvasHeight}
+                  rx={40}
+                  fill={col}
+                  fillOpacity={i === snapshot.activeSlideIndex ? 0.55 : 0.3}
+                  stroke={col}
+                  strokeWidth={28}
+                />
+              );
+            })}
             {snapshot.stickyNotes.map((n) => (
               <rect
                 key={n.id}
@@ -1454,8 +1629,10 @@ export function SpatialWhiteboard({
       {/* Calm Top-Right Zoom & Tidy Controls (completely clear of centered bottom FloatingDock) */}
       <div
         data-testid="whiteboard-zoom-bar"
-        className="absolute top-3.5 right-4 z-20 flex items-center gap-0.5 px-1.5 py-1 rounded-full shadow-lg text-[11px]"
+        className="absolute top-3.5 z-20 flex items-center gap-0.5 px-1.5 py-1 rounded-full shadow-lg text-[11px]"
         style={{
+          right: rightOffsetPx,
+          transition: 'right 200ms ease',
           backgroundColor: uiGlass,
           backdropFilter: 'blur(16px)',
           border: `1px solid ${uiBorder}`,
@@ -1502,20 +1679,36 @@ export function SpatialWhiteboard({
           <span className="hidden xl:inline">Fit</span>
         </button>
         {snapshot.slides.length > 1 && (
-          <button
-            type="button"
-            data-testid="btn-tidy-boards"
-            onClick={() => {
-              host.tidyArtboards();
-              setTimeout(() => fitAllBoards(true), 40);
-              onToast('Tidied artboards into an aligned row.');
-            }}
-            title="Align all artboards neatly into a clean row"
-            className="h-7 px-2 rounded-full inline-flex items-center gap-1 font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            <LayoutGrid className="w-3 h-3" />
-            <span className="hidden xl:inline">Tidy</span>
-          </button>
+          <>
+            <button
+              type="button"
+              data-testid="btn-tidy-boards"
+              onClick={() => {
+                host.tidyArtboards('row');
+                setTimeout(() => fitAllBoards(true), 40);
+                onToast('Tidied artboards into a horizontal row.');
+              }}
+              title="Align all artboards into a single row"
+              className="h-7 px-2 rounded-full inline-flex items-center gap-1 font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <Rows3 className="w-3 h-3" />
+              <span className="hidden xl:inline">Row</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-tidy-grid"
+              onClick={() => {
+                host.tidyArtboards('grid');
+                setTimeout(() => fitAllBoards(true), 40);
+                onToast('Tidied artboards into a 2D corkboard grid.');
+              }}
+              title="Arrange artboards into a 2D sticky-board grid"
+              className="h-7 px-2 rounded-full inline-flex items-center gap-1 font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <LayoutGrid className="w-3 h-3" />
+              <span className="hidden xl:inline">Grid</span>
+            </button>
+          </>
         )}
       </div>
 

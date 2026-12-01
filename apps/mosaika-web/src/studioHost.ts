@@ -103,6 +103,8 @@ export interface StudioSlidePreviewCell {
   isHero: boolean;
 }
 
+export type BoardTagColorId = 'none' | 'cobalt' | 'amber' | 'emerald' | 'rose' | 'violet';
+
 export interface StudioSlideSummary {
   id: string;
   title: string;
@@ -114,6 +116,7 @@ export interface StudioSlideSummary {
   cardCount: number;
   boardX: number;
   boardY: number;
+  boardColor: BoardTagColorId;
   previewCells: StudioSlidePreviewCell[];
 }
 
@@ -127,6 +130,7 @@ interface StudioSlideRecord {
   canvasPadding: number;
   boardX: number;
   boardY: number;
+  boardColor?: BoardTagColorId;
   canvasBgHex: string;
   brandAccentHex: string;
   backdrop: ArtboardBackdropId;
@@ -353,6 +357,7 @@ export class WebStudioHost implements IBentoHost {
         canvasPadding: this.canvasPadding,
         boardX,
         boardY,
+        boardColor: existing?.boardColor ?? 'none',
         canvasBgHex: this.canvasBgHex,
         brandAccentHex: this.brandAccentHex,
         backdrop: this.backdrop,
@@ -896,6 +901,7 @@ export class WebStudioHost implements IBentoHost {
           cardCount: s.cards.length,
           boardX: s.boardX ?? 0,
           boardY: s.boardY ?? 0,
+          boardColor: s.boardColor ?? 'none',
           previewCells: s.cards.map((c) => ({
             left: Math.max(0, Math.min(1, c.rect.left / w)),
             top: Math.max(0, Math.min(1, c.rect.top / h)),
@@ -1811,7 +1817,10 @@ export class WebStudioHost implements IBentoHost {
   /**
    * Spatial Canvas Phase A: Adds a fresh blank Artboard (0 cards) with its own preset dimensions.
    */
-  public addBlankArtboard(presetId?: string): void {
+  public addBlankArtboard(
+    presetId?: string,
+    position?: { x: number; y: number }
+  ): void {
     this.syncActiveSlideRecord();
     this.pushUndo();
 
@@ -1834,8 +1843,9 @@ export class WebStudioHost implements IBentoHost {
       canvasWidth: preset.width,
       canvasHeight: preset.height,
       canvasPadding: preset.defaultPadding,
-      boardX: maxRight + 160,
-      boardY: 0,
+      boardX: position ? Math.round(position.x) : maxRight + 160,
+      boardY: position ? Math.round(position.y) : 0,
+      boardColor: 'none',
       canvasBgHex: this.canvasBgHex,
       brandAccentHex: this.brandAccentHex,
       backdrop: this.backdrop,
@@ -1882,18 +1892,43 @@ export class WebStudioHost implements IBentoHost {
     this.emitChange(false);
   }
 
-  public tidyArtboards(): void {
+  public setBoardColor(index: number, color: BoardTagColorId): void {
+    if (index < 0 || index >= this.slides.length) return;
     this.syncActiveSlideRecord();
-    const gap = 180;
-    const maxH = this.slides.reduce((acc, s) => Math.max(acc, s.canvasHeight || 900), 900);
-    let cursorX = 0;
-    for (const slide of this.slides) {
-      const h = slide.canvasHeight || 900;
-      const w = slide.canvasWidth || 1440;
-      slide.boardX = cursorX;
-      slide.boardY = Math.round((maxH - h) / 2);
-      cursorX += w + gap;
+    const target = this.slides[index];
+    if (!target) return;
+    target.boardColor = color;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public tidyArtboards(mode: 'row' | 'grid' = 'row'): void {
+    this.syncActiveSlideRecord();
+    const gapX = 180;
+    const gapY = 200;
+
+    if (mode === 'grid' && this.slides.length > 2) {
+      const cols = Math.ceil(Math.sqrt(this.slides.length));
+      const maxW = this.slides.reduce((acc, s) => Math.max(acc, s.canvasWidth || 1440), 1080);
+      const maxH = this.slides.reduce((acc, s) => Math.max(acc, s.canvasHeight || 900), 720);
+      this.slides.forEach((slide, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        slide.boardX = col * (maxW + gapX);
+        slide.boardY = row * (maxH + gapY);
+      });
+    } else {
+      const maxH = this.slides.reduce((acc, s) => Math.max(acc, s.canvasHeight || 900), 900);
+      let cursorX = 0;
+      for (const slide of this.slides) {
+        const h = slide.canvasHeight || 900;
+        const w = slide.canvasWidth || 1440;
+        slide.boardX = cursorX;
+        slide.boardY = Math.round((maxH - h) / 2);
+        cursorX += w + gapX;
+      }
     }
+
     this.persistToLocalStorage();
     this.emitChange(false);
   }

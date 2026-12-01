@@ -23,6 +23,9 @@ import {
   ImagePlus,
   LayoutGrid,
   Lock,
+  PanelRight,
+  PanelRightClose,
+  PictureInPicture2,
   Play,
   RotateCcw,
   Rows2,
@@ -55,10 +58,14 @@ import {
 import { CardIcon } from './CardIcon.js';
 import { StructuredWidgetEditor } from './StructuredWidgetEditor.js';
 
+export type InspectorDockMode = 'docked' | 'floating' | 'hidden';
+
 export interface StudioInspectorProps {
   host: WebStudioHost;
   snapshot: StudioSnapshot;
   isDarkTheme: boolean;
+  dockMode: InspectorDockMode;
+  onChangeDockMode: (mode: InspectorDockMode) => void;
   onOpenLibrary: () => void;
   onToast: (message: string) => void;
 }
@@ -84,6 +91,8 @@ export function StudioInspector({
   host,
   snapshot,
   isDarkTheme,
+  dockMode,
+  onChangeDockMode,
   onOpenLibrary,
   onToast,
 }: StudioInspectorProps) {
@@ -148,14 +157,26 @@ export function StudioInspector({
     }
   };
 
+  if (dockMode === 'hidden') return null;
+
+  const isFloating = dockMode === 'floating';
+  const floatingBg = isDarkTheme ? 'rgba(17,18,22,0.92)' : 'rgba(255,255,255,0.94)';
+
   return (
     <aside
       data-testid="studio-inspector"
-      className="w-[296px] shrink-0 h-full flex flex-col overflow-hidden select-none"
+      data-dock-mode={dockMode}
+      className={
+        isFloating
+          ? 'absolute top-3 right-3 bottom-4 z-30 w-[296px] rounded-2xl shadow-2xl flex flex-col overflow-hidden select-none'
+          : 'w-[296px] shrink-0 h-full flex flex-col overflow-hidden select-none'
+      }
       style={{
-        backgroundColor: bg,
+        backgroundColor: isFloating ? floatingBg : bg,
+        backdropFilter: isFloating ? 'blur(20px)' : undefined,
         color: fg,
-        borderLeft: `1px solid ${border}`,
+        border: isFloating ? `1px solid ${border}` : undefined,
+        borderLeft: isFloating ? undefined : `1px solid ${border}`,
       }}
     >
       <input
@@ -180,10 +201,13 @@ export function StudioInspector({
         onChange={(e) => void handleCardPhotoUpload(e)}
       />
 
-      {/* Calm Contextual Mode Switcher (Canvas | Card) */}
-      <div className="px-4 pt-3.5 pb-3 shrink-0" style={{ borderBottom: `1px solid ${border}` }}>
+      {/* Calm Contextual Mode Switcher (Canvas | Card) + Float/Dock & Hide controls */}
+      <div
+        className="px-3.5 pt-3 pb-2.5 shrink-0 flex items-center gap-1.5"
+        style={{ borderBottom: `1px solid ${border}` }}
+      >
         <div
-          className="grid grid-cols-2 p-1 rounded-lg text-[12px] font-medium"
+          className="flex-1 grid grid-cols-2 p-1 rounded-lg text-[12px] font-medium"
           style={{ backgroundColor: well }}
         >
           <button
@@ -218,6 +242,35 @@ export function StudioInspector({
             {selectedCard ? `Card · ${selectedCard.slotId.replace('slot_', '#')}` : 'Card'}
           </button>
         </div>
+
+        <button
+          type="button"
+          data-testid="btn-toggle-inspector-float"
+          onClick={() => onChangeDockMode(isFloating ? 'docked' : 'floating')}
+          title={isFloating ? 'Dock inspector to right edge' : 'Float inspector over infinite canvas'}
+          className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors hover:opacity-90"
+          style={{
+            backgroundColor: isFloating ? snapshot.brandAccentHex : well,
+            color: isFloating ? '#FFFFFF' : muted,
+          }}
+        >
+          {isFloating ? (
+            <PanelRight className="w-3.5 h-3.5" />
+          ) : (
+            <PictureInPicture2 className="w-3.5 h-3.5" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          data-testid="btn-collapse-inspector"
+          onClick={() => onChangeDockMode('hidden')}
+          title="Hide right panel for full-width canvas"
+          className="w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors hover:opacity-90"
+          style={{ backgroundColor: well, color: muted }}
+        >
+          <PanelRightClose className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       {/* Scrollable Calm Body */}

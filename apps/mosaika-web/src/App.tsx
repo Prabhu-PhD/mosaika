@@ -6,6 +6,7 @@ import {
   Link2,
   Moon,
   PanelLeft,
+  PanelRight,
   Play,
   Redo2,
   Sparkles,
@@ -21,7 +22,7 @@ import { PresentOverlay } from './components/PresentOverlay.js';
 import { RemixModal, type TemplatesModalTab } from './components/RemixModal.js';
 import { SpatialWhiteboard } from './components/SpatialWhiteboard.js';
 import { SplashScreen } from './components/SplashScreen.js';
-import { StudioInspector } from './components/StudioInspector.js';
+import { StudioInspector, type InspectorDockMode } from './components/StudioInspector.js';
 import { decodeSharePayload, encodeSharePayload } from './exporters.js';
 import { CANVAS_PRESETS } from './presets.js';
 import { WebStudioHost } from './studioHost.js';
@@ -46,6 +47,8 @@ export function App() {
   const [artboardsOpen, setArtboardsOpen] = useState<boolean>(() =>
     typeof window === 'undefined' ? true : window.innerWidth >= 1024
   );
+  const [inspectorMode, setInspectorMode] = useState<InspectorDockMode>('docked');
+  const [lastVisibleInspectorMode, setLastVisibleInspectorMode] = useState<'docked' | 'floating'>('docked');
   const [focusSignal, setFocusSignal] = useState(0);
   const [fitAllSignal, setFitAllSignal] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
@@ -410,6 +413,36 @@ export function App() {
             <Download className="w-3.5 h-3.5" />
             <span>Export</span>
           </button>
+
+          <button
+            type="button"
+            data-testid="topbar-btn-inspector"
+            onClick={() => {
+              if (inspectorMode === 'hidden') {
+                setInspectorMode(lastVisibleInspectorMode);
+              } else {
+                setLastVisibleInspectorMode(inspectorMode);
+                setInspectorMode('hidden');
+              }
+            }}
+            title={
+              inspectorMode === 'hidden'
+                ? 'Show right inspector panel'
+                : 'Hide right inspector panel'
+            }
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer transition-colors"
+            style={{
+              backgroundColor:
+                inspectorMode !== 'hidden'
+                  ? isDark
+                    ? 'rgba(255,255,255,0.12)'
+                    : 'rgba(15,23,42,0.08)'
+                  : well,
+              color: fg,
+            }}
+          >
+            <PanelRight className="w-3.5 h-3.5" style={{ color: inspectorMode !== 'hidden' ? fg : muted }} />
+          </button>
         </div>
       </header>
 
@@ -433,6 +466,7 @@ export function App() {
           previewMode={previewMode}
           focusSignal={focusSignal}
           fitAllSignal={fitAllSignal}
+          rightOffsetPx={inspectorMode === 'floating' ? 320 : 16}
           onSelectCards={(ids) => host.selectCards(ids)}
           onUpdateCardText={(cardId, text) => host.updateCardText(cardId, text)}
           onSetCardImage={(cardId, dataUrl) => host.setCardImageDataUrl(cardId, dataUrl, true)}
@@ -475,6 +509,11 @@ export function App() {
           host={host}
           snapshot={snapshot}
           isDarkTheme={isDark}
+          dockMode={inspectorMode}
+          onChangeDockMode={(next) => {
+            if (next !== 'hidden') setLastVisibleInspectorMode(next);
+            setInspectorMode(next);
+          }}
           onOpenLibrary={() => openTemplates('layouts')}
           onToast={showToast}
         />
