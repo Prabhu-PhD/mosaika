@@ -1225,6 +1225,55 @@ export function StudioInspector({
                     </div>
                   </div>
 
+                  {/* Align to Outer Margin & Duplicate */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10.5px] font-medium" style={{ color: muted }}>
+                        Align to Outer Margin
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="card-stage-duplicate"
+                        onClick={() => {
+                          host.duplicateStageCard(selectedCard.id);
+                          onToast?.('Duplicated card.');
+                        }}
+                        className="text-[10px] font-semibold cursor-pointer"
+                        style={{ color: snapshot.brandAccentHex }}
+                      >
+                        + Duplicate
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-6 gap-1">
+                      {(
+                        [
+                          ['left', 'L'],
+                          ['center-x', 'CX'],
+                          ['right', 'R'],
+                          ['top', 'T'],
+                          ['center-y', 'CY'],
+                          ['bottom', 'B'],
+                        ] as const
+                      ).map(([edge, label]) => (
+                        <button
+                          key={edge}
+                          type="button"
+                          data-testid={`card-align-edge-${edge}`}
+                          onClick={() => host.alignStageCard(selectedCard.id, edge)}
+                          className="h-6 rounded-md text-[10px] font-mono font-semibold cursor-pointer"
+                          style={{
+                            backgroundColor: bg,
+                            color: fg,
+                            border: `1px solid ${border}`,
+                          }}
+                          title={`Align ${edge}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   {/* Opacity & Scale Keyframe Sliders */}
                   <div className="grid grid-cols-2 gap-2.5 pt-0.5">
                     <div className="space-y-1">

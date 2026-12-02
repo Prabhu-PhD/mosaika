@@ -32,6 +32,8 @@ export interface StageKeyframeTimelineProps {
   onSetKeyframeEasing: (cardId: string, keyframeId: string, easing: StageEasingId) => void;
   onDeleteKeyframe: (cardId: string, keyframeId: string) => void;
   onSnapToBento: (shuffle?: boolean) => void;
+  onStaggerCards: () => void;
+  onMakeMarquee: () => void;
   onSetSnapOptions: (patch: { snapToGrid?: boolean; snapToBento?: boolean }) => void;
   onOpenExport: () => void;
 }
@@ -51,6 +53,8 @@ export function StageKeyframeTimeline({
   onSetKeyframeEasing,
   onDeleteKeyframe,
   onSnapToBento,
+  onStaggerCards,
+  onMakeMarquee,
   onSetSnapOptions,
   onOpenExport,
 }: StageKeyframeTimelineProps) {
@@ -290,6 +294,28 @@ export function StageKeyframeTimeline({
             <LayoutGrid className="w-3 h-3" />
             <span>Snap Bento</span>
           </button>
+
+          <button
+            type="button"
+            data-testid="stage-btn-stagger"
+            onClick={onStaggerCards}
+            className="h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+            style={{ backgroundColor: well, color: fg, border: `1px solid ${border}` }}
+            title="Stagger all card entrances cleanly in sequence (+0.18s per card)"
+          >
+            <span>Stagger</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="stage-btn-marquee"
+            onClick={onMakeMarquee}
+            className="h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+            style={{ backgroundColor: well, color: fg, border: `1px solid ${border}` }}
+            title="Convert cards into a full-bleed linear scrolling Marquee strip"
+          >
+            <span>Marquee</span>
+          </button>
         </div>
 
         {/* Right: Export + Collapse */}
@@ -319,7 +345,7 @@ export function StageKeyframeTimeline({
 
       {/* Multi-Track Keyframe Lanes */}
       {!collapsed && (
-        <div className="flex max-h-[196px] overflow-y-auto">
+        <div className="flex max-h-[212px] overflow-y-auto">
           {/* Left Layer Labels Column */}
           <div
             className="w-[164px] shrink-0 flex flex-col"

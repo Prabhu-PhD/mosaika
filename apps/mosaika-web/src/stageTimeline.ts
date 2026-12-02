@@ -508,3 +508,123 @@ export function computeSmartSnapRect(
     guides,
   };
 }
+
+export type StageAlignEdge = 'left' | 'center-x' | 'right' | 'top' | 'center-y' | 'bottom';
+
+/**
+ * Aligns a Stage card to the outer Artboard margin or stage center axes.
+ */
+export function computeStageAlignedRect(
+  rect: RectPt,
+  edge: StageAlignEdge,
+  canvasW: number,
+  canvasH: number,
+  outerMargin: number
+): RectPt {
+  const m = Math.max(0, outerMargin);
+  switch (edge) {
+    case 'left':
+      return { ...rect, left: m };
+    case 'center-x':
+      return { ...rect, left: Math.round((canvasW - rect.width) / 2) };
+    case 'right':
+      return { ...rect, left: Math.round(canvasW - m - rect.width) };
+    case 'top':
+      return { ...rect, top: m };
+    case 'center-y':
+      return { ...rect, top: Math.round((canvasH - rect.height) / 2) };
+    case 'bottom':
+      return { ...rect, top: Math.round(canvasH - m - rect.height) };
+  }
+}
+
+/**
+ * 1-Click Stagger: offsets all cards' keyframe entrances smoothly by `stepSec` per card.
+ * Cards that don't yet have motion automatically receive a crisp staggered entrance from outside the stage!
+ */
+export function computeStaggeredKeyframesForCard(
+  cardIndex: number,
+  rect: RectPt,
+  existingKeyframes: readonly CardKeyframe[] | undefined,
+  stepSec: number,
+  durationSec: number,
+  canvasW: number,
+  canvasH: number
+): CardKeyframe[] {
+  const delay = roundTimeSec(cardIndex * Math.max(0.05, stepSec));
+  if (!existingKeyframes || existingKeyframes.length < 2) {
+    const dirs: readonly StageDirection[] = ['left', 'right', 'bottom', 'top', 'center'];
+    const dir = dirs[cardIndex % dirs.length]!;
+    const landT = Math.min(durationSec - 0.1, roundTimeSec(delay + 0.85));
+    const [k0, k1] = buildEntranceKeyframes(
+      rect,
+      dir,
+      Math.max(0.45, landT),
+      0.8,
+      canvasW,
+      canvasH,
+      'ease-out'
+    );
+    return [k0, k1];
+  }
+
+  const sorted = [...existingKeyframes].sort((a, b) => a.timeSec - b.timeSec);
+  const firstT = sorted[0]!.timeSec;
+  const maxSpan = sorted[sorted.length - 1]!.timeSec - firstT;
+  const maxAllowedStart = Math.max(0, durationSec - Math.max(0.3, maxSpan));
+  const clampedStart = Math.min(delay, maxAllowedStart);
+  const shift = clampedStart - firstT;
+
+  return sorted.map((k) => ({
+    ...k,
+    timeSec: Math.max(0, Math.min(durationSec, roundTimeSec(k.timeSec + shift))),
+  }));
+}
+
+/**
+ * Generates linear full-bleed marquee keyframes for a horizontal strip of cards
+ * scrolling smoothly right-to-left across the stage beneath/around a pinned header.
+ */
+export function buildMarqueeRowKeyframes(
+  cardIndexInRow: number,
+  rowCount: number,
+  canvasW: number,
+  outerMargin: number,
+  gutter: number,
+  durationSec: number,
+  rowTopY: number,
+  rowHeight: number
+): [CardKeyframe, CardKeyframe] {
+  const cardW = Math.round(Math.max(300, Math.min(500, (canvasW - outerMargin * 2 - gutter * 2) / 3)));
+  const stride = cardW + Math.max(12, gutter);
+  const startX = outerMargin + cardIndexInRow * stride;
+  const travel = Math.max(canvasW, stride * Math.max(2, Math.ceil(rowCount / 2)));
+  const endX = startX - travel;
+
+  return [
+    {
+      id: makeKeyframeId('mq_start'),
+      timeSec: 0,
+      x: Math.round(startX),
+      y: Math.round(rowTopY),
+      width: cardW,
+      height: Math.round(rowHeight),
+      opacity: 1,
+      scale: 1,
+      rotation: 0,
+      easing: 'linear',
+    },
+    {
+      id: makeKeyframeId('mq_end'),
+      timeSec: roundTimeSec(Math.max(2, durationSec)),
+      x: Math.round(endX),
+      y: Math.round(rowTopY),
+      width: cardW,
+      height: Math.round(rowHeight),
+      opacity: 1,
+      scale: 1,
+      rotation: 0,
+      easing: 'linear',
+    },
+  ];
+}

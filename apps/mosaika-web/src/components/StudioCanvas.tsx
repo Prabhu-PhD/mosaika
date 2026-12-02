@@ -526,7 +526,9 @@ export function StudioCanvas({
                   (card.blockType === 'kpi' || card.blockType === 'proof' || card.blockType === 'qr');
                 const isGlass =
                   card.surfaceTreatment === 'glass' &&
-                  ((!card.imageDataUrl && !card.videoUrl) || card.blockType === 'mockup');
+                  ((!card.imageDataUrl && !card.videoUrl) ||
+                    card.blockType === 'mockup' ||
+                    card.blockType === 'logo');
                 const bgStyle: React.CSSProperties = isGlass
                   ? {
                       backgroundColor: isDarkTheme
@@ -556,7 +558,9 @@ export function StudioCanvas({
                     style={{
                       ...bgStyle,
                       color:
-                        (card.imageDataUrl || card.videoUrl) && card.blockType !== 'mockup'
+                        (card.imageDataUrl || card.videoUrl) &&
+                        card.blockType !== 'mockup' &&
+                        card.blockType !== 'logo'
                           ? '#FFFFFF'
                           : card.style.textColorHex,
                       minHeight: card.role === 'hero' ? 170 : isCompact ? 128 : 136,
@@ -940,7 +944,7 @@ export function StudioCanvas({
             const isHovered = hoveredCardId === card.id;
             const isEditing = editingCardId === card.id;
             const isDropTarget = dragOverCardId === card.id;
-            const isMockup = card.blockType === 'mockup';
+            const isMockup = card.blockType === 'mockup' || card.blockType === 'logo';
             const isGlass = card.surfaceTreatment === 'glass' && (!card.imageDataUrl || isMockup);
             const rx = card.cornerAdjustment * Math.min(card.rect.width, card.rect.height);
 

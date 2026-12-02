@@ -21,6 +21,11 @@ import {
 import { exportDeckToPptxBytes, exportToPptxBytes } from '../src/pptxExporter.js';
 import { parseNotesToBentoPlan, SAMPLE_NOTE_PROMPTS } from '../src/notesToBento.js';
 import { computeArtboardContentRect } from '../src/presets.js';
+import {
+  extractBrandPaletteFromRgba,
+  parseBrandDocument,
+  SAMPLE_BRAND_DOCUMENTS,
+} from '../src/brandIngestion.js';
 import { STUDIO_SHOWCASES } from '../src/showcases.js';
 import { STUDIO_SHOWREELS } from '../src/showreels.js';
 import { STAGE_MOTION_TEMPLATES } from '../src/stageTemplates.js';
@@ -1113,5 +1118,82 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     // 5. Switching to Boards mode preserves multi-artboard capability cleanly
     host.setStudioMode('boards');
     expect(host.getSnapshot().studioMode).toBe('boards');
+  });
+
+  it('supports Stage Polish (Stagger, Marquee, Outer-Margin Align, Duplicate, Live Roundness) and Brand Ingestion -> Bento Brand Guidelines', () => {
+    // 1. Brand Ingestion parses Markdown / CSS brand briefs accurately
+    const editorialKit = parseBrandDocument(SAMPLE_BRAND_DOCUMENTS[0]!.document);
+    expect(editorialKit.brandName).toBe('Atelier Nord');
+    expect(editorialKit.primaryHex).toBe('#059669');
+    expect(editorialKit.fontPairing).toBe('editorial');
+    expect(editorialKit.outerMargin).toBe(36);
+    expect(editorialKit.isDark).toBe(false);
+    expect(editorialKit.guidelines.length).toBeGreaterThanOrEqual(3);
+
+    const darkTechKit = parseBrandDocument(SAMPLE_BRAND_DOCUMENTS[1]!.document);
+    expect(darkTechKit.brandName).toBe('Kinetix AI');
+    expect(darkTechKit.primaryHex).toBe('#6366F1');
+    expect(darkTechKit.isDark).toBe(true);
+    expect(darkTechKit.fontPairing).toBe('tech');
+
+    // 2. Multi-swatch palette extraction from RGBA image pixels
+    const sampleRgba = [
+      // Cobalt pixels
+      37, 99, 235, 255, 37, 99, 235, 255, 37, 99, 235, 255,
+      // Emerald secondary pixels
+      16, 185, 129, 255, 16, 185, 129, 255,
+      // Light background pixels
+      245, 246, 250, 255, 245, 246, 250, 255,
+    ];
+    const extracted = extractBrandPaletteFromRgba(sampleRgba);
+    expect(extracted.primaryHex).toMatch(/^#[0-9A-F]{6}$/);
+    expect(extracted.secondaryHex).toMatch(/^#[0-9A-F]{6}$/);
+    expect(extracted.primaryHex).not.toBe(extracted.secondaryHex);
+
+    // 3. Generate complete 6-card Bento Brand Guidelines from ingested BrandKit
+    const host = new WebStudioHost({ startBlank: true });
+    const applied = host.applyBrandKit(
+      { ...editorialKit, logoDataUrl: 'data:image/png;base64,LOGO123' },
+      { generateGuidelinesBento: true, animateEntrance: true }
+    );
+    expect(applied.isDark).toBe(false);
+    const snap = host.getSnapshot();
+    expect(snap.cards).toHaveLength(6);
+    expect(snap.canvasPadding).toBe(36);
+    expect(snap.brandAccentHex).toBe('#059669');
+    expect(snap.cards.some((c) => c.blockType === 'palette')).toBe(true);
+    expect(snap.cards.some((c) => c.blockType === 'typography')).toBe(true);
+    const logoCard = snap.cards.find((c) => c.blockType === 'logo');
+    expect(logoCard?.imageDataUrl).toBe('data:image/png;base64,LOGO123');
+
+    // 4. Stage Polish: Stagger, Marquee, Outer-Margin Align, Duplicate & live Roundness
+    host.staggerStageCards(0.2);
+    const afterStagger = host.getSnapshot();
+    expect(afterStagger.stagePlaying).toBe(true);
+    expect(afterStagger.cards[1]!.keyframes![0]!.timeSec).toBeGreaterThanOrEqual(
+      afterStagger.cards[0]!.keyframes![0]!.timeSec
+    );
+
+    const firstCardId = afterStagger.cards[0]!.id;
+    host.alignStageCard(firstCardId, 'left');
+    const alignedCard = host.getSnapshot().cards.find((c) => c.id === firstCardId)!;
+    expect(alignedCard.keyframes![0]!.x).toBe(36); // aligned to Outer Margin!
+
+    const dup = host.duplicateStageCard(firstCardId);
+    expect(dup).not.toBeNull();
+    expect(host.getSnapshot().cards).toHaveLength(7);
+
+    // Live Roundness slider updates free duplicated Stage cards too!
+    host.setRadius(24, true);
+    const dupAfterRadius = host.getSnapshot().cards.find((c) => c.id === dup!.id)!;
+    expect(dupAfterRadius.cornerAdjustment).toBeGreaterThan(0);
+
+    // 1-Click Marquee converts cards into linear scrolling strip
+    host.applyStageMarqueeRow();
+    const afterMarquee = host.getSnapshot();
+    const lastCard = afterMarquee.cards[afterMarquee.cards.length - 1]!;
+    expect(lastCard.keyframes).toHaveLength(2);
+    expect(lastCard.keyframes![1]!.easing).toBe('linear');
+    expect(lastCard.keyframes![1]!.x).toBeLessThan(lastCard.keyframes![0]!.x);
   });
 });

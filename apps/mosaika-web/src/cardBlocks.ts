@@ -10,7 +10,10 @@ export type CardBlockType =
   | 'qr'
   | 'slideshow'
   | 'compare'
-  | 'tags';
+  | 'tags'
+  | 'palette'
+  | 'typography'
+  | 'logo';
 
 export type CardSurfaceTreatment = 'solid' | 'sheen' | 'mesh' | 'glass';
 export type CardPatternKind = 'none' | 'dots' | 'hatch' | 'rings' | 'waves';
@@ -78,6 +81,21 @@ export const CARD_BLOCK_OPTIONS: ReadonlyArray<{
     id: 'tags',
     label: 'Feature Pills',
     defaultText: 'Studio Highlights\nInfinite Canvas, Multi-Image Slideshow, 60fps Video, Smart Nodes, Dark Mode, Native PPTX',
+  },
+  {
+    id: 'palette',
+    label: 'Brand Palette',
+    defaultText: 'Color System\nPrimary|#2563EB\nSecondary|#0EA5E9\nSurface|#F4F5F8\nInk|#111827',
+  },
+  {
+    id: 'typography',
+    label: 'Type Specimen',
+    defaultText: 'Typography\nSwiss Sans · Inter\nAa Bb Cc\nDisplay 48 · Headline 24 · Body 15',
+  },
+  {
+    id: 'logo',
+    label: 'Logo Lockup',
+    defaultText: 'Mosaika Studio\nClear-Space 1× Margin Grid\nPrimary Mark & Proportion Lockup',
   },
 ] as const;
 

@@ -802,6 +802,170 @@ export function CardWidgetContent({
     );
   }
 
+  if (blockType === 'palette') {
+    const lines = trimmed
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const title = lines[0] ?? 'Color System';
+    const swatches = lines
+      .slice(1)
+      .map((line) => {
+        const [rawLabel, rawHex] = line.split('|').map((s) => s.trim());
+        const hexMatch = (rawHex || line).match(/#[0-9a-fA-F]{6}/);
+        const hex = hexMatch ? hexMatch[0].toUpperCase() : brandAccentHex;
+        return { label: rawLabel || hex, hex };
+      })
+      .slice(0, 5);
+    const displaySwatches =
+      swatches.length > 0
+        ? swatches
+        : [
+            { label: 'Primary', hex: brandAccentHex },
+            { label: 'Surface', hex: '#F4F5F8' },
+            { label: 'Ink', hex: '#111827' },
+          ];
+    return (
+      <div className="flex flex-col justify-between flex-1 w-full h-full gap-2.5">
+        <div
+          style={{
+            fontFamily: fontSpec.headingFamily,
+            fontSize: `${Math.max(15, Math.round(headlineSize * 0.85))}px`,
+            fontWeight: fontSpec.headingWeight,
+            letterSpacing: fontSpec.letterSpacing,
+          }}
+        >
+          {title}
+        </div>
+        <div
+          className="grid gap-2 flex-1 min-h-[78px]"
+          style={{ gridTemplateColumns: `repeat(${displaySwatches.length}, minmax(0, 1fr))` }}
+        >
+          {displaySwatches.map((sw, idx) => (
+            <div key={idx} className="flex flex-col gap-1 min-w-0">
+              <div
+                className="flex-1 rounded-xl shadow-inner min-h-[48px]"
+                style={{
+                  backgroundColor: sw.hex,
+                  border: '1px solid rgba(128,128,128,0.22)',
+                }}
+              />
+              <div className="text-[10px] font-semibold truncate">{sw.label}</div>
+              <div className="text-[9.5px] font-mono opacity-65 truncate">{sw.hex}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (blockType === 'typography') {
+    const lines = trimmed
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const title = lines[0] ?? 'Typography';
+    const fontName = lines[1] ?? fontSpec.label;
+    const specimen = lines[2] ?? 'Aa Bb Cc';
+    const scaleLine = lines[3] ?? 'Display 48 · Headline 24 · Body 15';
+    return (
+      <div className="flex flex-col justify-between flex-1 w-full h-full">
+        <div className="flex items-baseline justify-between gap-2">
+          <span
+            style={{
+              fontFamily: fontSpec.headingFamily,
+              fontSize: `${Math.max(14, Math.round(headlineSize * 0.78))}px`,
+              fontWeight: fontSpec.headingWeight,
+            }}
+          >
+            {title}
+          </span>
+          <span className="text-[10px] font-mono opacity-65 truncate">{fontName}</span>
+        </div>
+        <div
+          className="my-1 truncate"
+          style={{
+            fontFamily: fontSpec.headingFamily,
+            fontSize: `${Math.max(32, Math.min(64, Math.round(headlineSize * 2.1)))}px`,
+            fontWeight: fontSpec.headingWeight,
+            letterSpacing: fontSpec.letterSpacing,
+            lineHeight: 1.05,
+            color: accentColor,
+          }}
+        >
+          {specimen}
+        </div>
+        <div className="space-y-1">
+          <div className="text-[11px] font-mono opacity-70 truncate">{scaleLine}</div>
+          <div className="text-[10px] opacity-55 tracking-wide truncate">
+            ABCDEFGHIJKLMNOPQRSTUVWXYZ · 0123456789
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (blockType === 'logo') {
+    const lines = trimmed
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const brandTitle = lines[0] ?? 'Brand Mark';
+    const subLine = lines[1] ?? 'Clear-Space 1× Grid';
+    const monogram = brandTitle
+      .split(/\s+/)
+      .map((w) => w[0] ?? '')
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+    return (
+      <div className="flex flex-col justify-between flex-1 w-full h-full gap-2">
+        <div
+          className="flex-1 rounded-xl relative flex items-center justify-center p-4 overflow-hidden min-h-[84px]"
+          style={{
+            border: '1.5px dashed rgba(128,128,128,0.34)',
+            backgroundImage:
+              'linear-gradient(to right, rgba(128,128,128,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.08) 1px, transparent 1px)',
+            backgroundSize: '20px 20px',
+          }}
+        >
+          <span className="absolute top-1.5 left-2 text-[9px] font-mono opacity-55">1×</span>
+          <span className="absolute bottom-1.5 right-2 text-[9px] font-mono opacity-55">1×</span>
+          {card.imageDataUrl ? (
+            <img
+              src={card.imageDataUrl}
+              alt={brandTitle}
+              className="max-w-[78%] max-h-[78%] object-contain"
+            />
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <div
+                className="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-[18px] shadow-md shrink-0"
+                style={{ backgroundColor: brandAccentHex, color: '#FFFFFF' }}
+              >
+                {monogram || 'M'}
+              </div>
+              <span
+                style={{
+                  fontFamily: fontSpec.headingFamily,
+                  fontSize: `${Math.max(16, Math.round(headlineSize * 0.9))}px`,
+                  fontWeight: fontSpec.headingWeight,
+                  letterSpacing: fontSpec.letterSpacing,
+                }}
+              >
+                {brandTitle}
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center justify-between text-[10.5px] opacity-75">
+          <span className="font-semibold truncate">{brandTitle}</span>
+          <span className="font-mono text-[9.5px] opacity-80 truncate">{subLine}</span>
+        </div>
+      </div>
+    );
+  }
+
   // Default: Text Block
   if (trimmed.length > 0) {
     const lines = card.text.split(/\r?\n/);

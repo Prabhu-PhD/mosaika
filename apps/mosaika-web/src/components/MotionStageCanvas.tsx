@@ -562,7 +562,7 @@ export function MotionStageCanvas({
             const isSelected = selectedSet.has(card.id);
             const isEditing = editingCardId === card.id;
             const isDragOver = dragOverCardId === card.id;
-            const isMockup = card.blockType === 'mockup';
+            const isMockup = card.blockType === 'mockup' || card.blockType === 'logo';
             const radiusPx = Math.round(card.cornerAdjustment * Math.min(pose.width, pose.height));
             const isGlass =
               card.surfaceTreatment === 'glass' &&

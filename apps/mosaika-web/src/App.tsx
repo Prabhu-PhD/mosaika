@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   Link2,
   Moon,
+  Palette,
   PanelLeft,
   PanelRight,
   Play,
@@ -19,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { ArtboardsPanel } from './components/ArtboardsPanel.js';
+import { BrandKitModal } from './components/BrandKitModal.js';
 import { DirectorTimeline } from './components/DirectorTimeline.js';
 import { ExportModal } from './components/ExportModal.js';
 import { FloatingDock } from './components/FloatingDock.js';
@@ -31,6 +33,7 @@ import { StageKeyframeTimeline } from './components/StageKeyframeTimeline.js';
 import { StudioInspector, type InspectorDockMode } from './components/StudioInspector.js';
 import { decodeSharePayload, encodeSharePayload } from './exporters.js';
 import { CANVAS_PRESETS } from './presets.js';
+import { evaluateCardAtTime } from './stageTimeline.js';
 import { WebStudioHost } from './studioHost.js';
 
 const PRESET_GROUPS = ['Web', 'Social', 'Print'] as const;
@@ -65,6 +68,7 @@ export function App() {
   const [focusSignal, setFocusSignal] = useState(0);
   const [fitAllSignal, setFitAllSignal] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
+  const [brandKitOpen, setBrandKitOpen] = useState(false);
   const [presentOpen, setPresentOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templatesTab, setTemplatesTab] = useState<TemplatesModalTab>('showcases');
@@ -173,6 +177,15 @@ export function App() {
           host.redo();
           return;
         }
+        if (key === 'd' && snapshot.studioMode === 'stage') {
+          const selId = host.getSnapshot().selectedCardIds[0];
+          if (selId) {
+            e.preventDefault();
+            host.duplicateStageCard(selId);
+            showToast('Duplicated card.');
+          }
+          return;
+        }
       }
 
       if (isEditingText) return;
@@ -180,9 +193,49 @@ export function App() {
         setConnectMode(false);
         return;
       }
+
+      // Stage Mode direct keyboard ergonomics: Delete card + Arrow-key nudging (Shift = 10px)
+      if (snapshot.studioMode === 'stage' && !exportOpen && !templatesOpen && !brandKitOpen) {
+        const snap = host.getSnapshot();
+        const selId = snap.selectedCardIds[0];
+        if (selId && (e.key === 'Delete' || e.key === 'Backspace')) {
+          e.preventDefault();
+          host.deleteCardById(selId);
+          showToast('Deleted card.');
+          return;
+        }
+        if (
+          selId &&
+          (e.key === 'ArrowLeft' ||
+            e.key === 'ArrowRight' ||
+            e.key === 'ArrowUp' ||
+            e.key === 'ArrowDown')
+        ) {
+          const card = snap.cards.find((c) => c.id === selId);
+          if (card) {
+            e.preventDefault();
+            const step = e.shiftKey ? 10 : 2;
+            const pose = evaluateCardAtTime(
+              card,
+              snap.stageTimeSec,
+              snap.canvasWidth,
+              snap.canvasHeight
+            );
+            const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+            const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+            host.updateCardFreeTransform(
+              selId,
+              { left: pose.x + dx, top: pose.y + dy, width: pose.width, height: pose.height },
+              { recordUndo: false }
+            );
+            return;
+          }
+        }
+      }
+
       if (e.key === 'g' || e.key === 'G') {
         setShowGridOverlay((prev) => !prev);
-      } else if (e.code === 'Space' && !exportOpen && !templatesOpen && !presentOpen) {
+      } else if (e.code === 'Space' && !exportOpen && !templatesOpen && !presentOpen && !brandKitOpen) {
         e.preventDefault();
         if (snapshot.studioMode === 'stage') {
           host.setStagePlaying(!snapshot.stagePlaying);
@@ -197,10 +250,12 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    brandKitOpen,
     connectMode,
     exportOpen,
     host,
     presentOpen,
+    showToast,
     snapshot.stagePlaying,
     snapshot.studioMode,
     templatesOpen,
@@ -368,6 +423,18 @@ export function App() {
           >
             <Sparkles className="w-3.5 h-3.5" style={{ color: snapshot.brandAccentHex }} />
             <span>Templates</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="topbar-btn-brand-kit"
+            onClick={() => setBrandKitOpen(true)}
+            title="Ingest brand guidelines document or logo assets to create a Brand System"
+            className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            style={{ backgroundColor: well, color: fg }}
+          >
+            <Palette className="w-3.5 h-3.5" style={{ color: snapshot.brandKit.primaryHex }} />
+            <span className="hidden sm:inline">Brand Kit</span>
           </button>
 
           {snapshot.studioMode === 'boards' && (
@@ -823,6 +890,14 @@ export function App() {
             host.snapOnStageCardsToBento(shuffle);
             showToast('Snapped on-stage cards into a clean Bento layout.');
           }}
+          onStaggerCards={() => {
+            host.staggerStageCards(0.18);
+            showToast('Staggered card entrances (+0.18s per card).');
+          }}
+          onMakeMarquee={() => {
+            host.applyStageMarqueeRow();
+            showToast('Applied full-bleed linear Marquee choreography.');
+          }}
           onSetSnapOptions={(patch) => host.setSnapOptions(patch)}
           onOpenExport={() => setExportOpen(true)}
         />
@@ -856,6 +931,17 @@ export function App() {
         onThemeSync={(nextDark) => setTheme(nextDark ? 'dark' : 'light')}
         onFitAll={() => setFitAllSignal((s) => s + 1)}
         onClose={() => setTemplatesOpen(false)}
+        onToast={showToast}
+      />
+
+      <BrandKitModal
+        open={brandKitOpen}
+        host={host}
+        currentKit={snapshot.brandKit}
+        isDarkTheme={isDark}
+        onThemeSync={(nextDark) => setTheme(nextDark ? 'dark' : 'light')}
+        onFitAll={() => setFitAllSignal((s) => s + 1)}
+        onClose={() => setBrandKitOpen(false)}
         onToast={showToast}
       />
 

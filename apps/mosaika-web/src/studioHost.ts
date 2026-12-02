@@ -51,6 +51,11 @@ import {
   saveBlueprintToLibrary,
 } from '@bento/ui';
 import {
+  buildBrandGuidelineBentoCards,
+  DEFAULT_BRAND_KIT,
+  type BrandKit,
+} from './brandIngestion.js';
+import {
   CARD_BLOCK_OPTIONS,
   type CardBlockType,
   type CardBorderStyle,
@@ -76,13 +81,17 @@ import type { StageMotionTemplate } from './stageTemplates.js';
 import {
   buildEntranceKeyframes,
   buildExitKeyframes,
+  buildMarqueeRowKeyframes,
   computeOffStageRect,
+  computeStageAlignedRect,
+  computeStaggeredKeyframesForCard,
   evaluateCardAtTime,
   isRectIntersectingStage,
   makeKeyframeId,
   roundTimeSec,
   upsertCardKeyframe,
   type CardKeyframe,
+  type StageAlignEdge,
   type StageEasingId,
   type StudioMode,
 } from './stageTimeline.js';
@@ -214,6 +223,7 @@ export interface StudioConnector {
 
 export interface StudioSnapshot {
   studioMode: StudioMode;
+  brandKit: BrandKit;
   snapToGrid: boolean;
   snapToBento: boolean;
   stageDurationSec: number;
@@ -342,6 +352,7 @@ function cloneUndoRecord(rec: StudioUndoRecord): StudioUndoRecord {
 
 export class WebStudioHost implements IBentoHost {
   private studioMode: StudioMode = 'stage';
+  private brandKit: BrandKit = { ...DEFAULT_BRAND_KIT, guidelines: [...DEFAULT_BRAND_KIT.guidelines] };
   private snapToGrid = true;
   private snapToBento = false;
   private stageDurationSec = 6;
@@ -733,7 +744,7 @@ export class WebStudioHost implements IBentoHost {
         return {
           ...cell,
           fillHex: this.brandAccentHex,
-          textColorHex: getAutoContrastTextColor(this.brandAccentHex, this.isDarkTheme),
+          textColorHex: pickCrispTextOnCustomFill(this.brandAccentHex),
         };
       }),
     };
@@ -1015,6 +1026,7 @@ export class WebStudioHost implements IBentoHost {
     this.syncActiveSlideRecord();
     this.cachedSnapshot = {
       studioMode: this.studioMode,
+      brandKit: { ...this.brandKit, guidelines: [...this.brandKit.guidelines] },
       snapToGrid: this.snapToGrid,
       snapToBento: this.snapToBento,
       stageDurationSec: this.stageDurationSec,
@@ -1756,6 +1768,257 @@ export class WebStudioHost implements IBentoHost {
     return { isDark: template.isDark };
   }
 
+  /**
+   * 1-Click Stagger on Motion Stage: offsets every card's keyframe timeline smoothly by `stepSec`
+   * (auto-creating crisp off-stage entrances for cards without keyframes yet) and plays from 0s!
+   */
+  public staggerStageCards(stepSec = 0.18): void {
+    if (this.cards.length === 0) return;
+    this.pushUndo();
+    const ordered = [...this.cards].sort((a, b) => a.zOrderIndex - b.zOrderIndex);
+    ordered.forEach((card, idx) => {
+      card.keyframes = computeStaggeredKeyframesForCard(
+        idx,
+        card.rect,
+        card.keyframes,
+        stepSec,
+        this.stageDurationSec,
+        this.canvasWidth,
+        this.canvasHeight
+      );
+    });
+    this.stageTimeSec = 0;
+    this.stagePlaying = true;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * 1-Click Full-Bleed Marquee Strip: pins the Hero card at top (if >= 4 cards) and arranges
+   * the remaining cards into a smooth linear full-bleed scrolling marquee strip across the Stage.
+   */
+  public applyStageMarqueeRow(): void {
+    if (this.cards.length < 2) return;
+    this.pushUndo();
+    const m = Math.max(16, this.canvasPadding);
+    const gutter = this.activeDoc?.params.gutterPt ?? 16;
+    const ordered = [...this.cards].sort((a, b) => a.zOrderIndex - b.zOrderIndex);
+    const hasPinnedHero = ordered.length >= 4;
+    const marqueeCards = hasPinnedHero ? ordered.slice(1) : ordered;
+
+    if (hasPinnedHero) {
+      const hero = ordered[0]!;
+      const heroH = Math.round((this.canvasHeight - m * 2 - gutter) * 0.44);
+      const heroRect: RectPt = {
+        left: m,
+        top: m,
+        width: this.canvasWidth - m * 2,
+        height: heroH,
+      };
+      hero.rect = heroRect;
+      hero.keyframes = [
+        {
+          id: makeKeyframeId('mq_hero_0'),
+          timeSec: 0,
+          x: heroRect.left,
+          y: heroRect.top,
+          width: heroRect.width,
+          height: heroRect.height,
+          opacity: 1,
+          scale: 1,
+          rotation: 0,
+          easing: 'ease-out',
+        },
+        {
+          id: makeKeyframeId('mq_hero_1'),
+          timeSec: this.stageDurationSec,
+          x: heroRect.left,
+          y: heroRect.top,
+          width: heroRect.width,
+          height: heroRect.height,
+          opacity: 1,
+          scale: 1,
+          rotation: 0,
+          easing: 'linear',
+        },
+      ];
+    }
+
+    const rowTopY = hasPinnedHero
+      ? Math.round(m + (this.canvasHeight - m * 2 - gutter) * 0.44 + gutter)
+      : Math.round(m + (this.canvasHeight - m * 2) * 0.16);
+    const rowHeight = hasPinnedHero
+      ? Math.max(180, this.canvasHeight - rowTopY - m)
+      : Math.round((this.canvasHeight - m * 2) * 0.68);
+
+    marqueeCards.forEach((card, idx) => {
+      const [k0, k1] = buildMarqueeRowKeyframes(
+        idx,
+        marqueeCards.length,
+        this.canvasWidth,
+        m,
+        gutter,
+        this.stageDurationSec,
+        rowTopY,
+        rowHeight
+      );
+      card.keyframes = [k0, k1];
+      card.rect = { left: k0.x, top: k0.y, width: k0.width, height: k0.height };
+    });
+
+    this.stageTimeSec = 0;
+    this.stagePlaying = true;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * Aligns a selected Stage card cleanly to an Outer Margin edge or Stage Center axis.
+   */
+  public alignStageCard(cardId: string, edge: StageAlignEdge): void {
+    const card = this.cards.find((c) => c.id === cardId);
+    if (!card) return;
+    const pose = evaluateCardAtTime(card, this.stageTimeSec, this.canvasWidth, this.canvasHeight);
+    const aligned = computeStageAlignedRect(
+      { left: pose.x, top: pose.y, width: pose.width, height: pose.height },
+      edge,
+      this.canvasWidth,
+      this.canvasHeight,
+      this.canvasPadding
+    );
+    this.updateCardFreeTransform(cardId, aligned, { recordUndo: true });
+  }
+
+  /**
+   * Duplicates a Stage card (Ctrl+D) with its visual style, media, and offset position.
+   */
+  public duplicateStageCard(cardId: string): StudioCard | null {
+    const source = this.cards.find((c) => c.id === cardId);
+    if (!source) return null;
+    this.pushUndo();
+    const pose = evaluateCardAtTime(source, this.stageTimeSec, this.canvasWidth, this.canvasHeight);
+    const cloned = JSON.parse(JSON.stringify(source)) as StudioCard;
+    const nextSeq = this.cardSeq++;
+    cloned.id = `card_${nextSeq}`;
+    cloned.slotId = `slot_free_${nextSeq}`;
+    cloned.zOrderIndex = this.cards.length;
+    cloned.role = 'standard';
+    cloned.rect = {
+      left: Math.round(pose.x + 32),
+      top: Math.round(pose.y + 32),
+      width: Math.round(pose.width),
+      height: Math.round(pose.height),
+    };
+    cloned.keyframes = source.keyframes
+      ? source.keyframes.map((k) => ({
+          ...k,
+          id: makeKeyframeId('dup'),
+          x: Math.round(k.x + 32),
+          y: Math.round(k.y + 32),
+        }))
+      : [
+          {
+            id: makeKeyframeId('dup'),
+            timeSec: roundTimeSec(this.stageTimeSec),
+            x: cloned.rect.left,
+            y: cloned.rect.top,
+            width: cloned.rect.width,
+            height: cloned.rect.height,
+            opacity: pose.opacity,
+            scale: pose.scale,
+            rotation: pose.rotation,
+            easing: 'ease-out',
+          },
+        ];
+    this.cards.push(cloned);
+    this.selectedCardIds = [cloned.id];
+    this.persistToLocalStorage();
+    this.emitChange(true);
+    return cloned;
+  }
+
+  /**
+   * Brand Ingestion & Bento Brand Guidelines Generator:
+   * Applies an ingested BrandKit (extracted from a brand doc, CSS/JSON tokens, or logo/assets)
+   * to the workspace — and optionally builds a complete 6-card Bento Brand Guidelines architecture!
+   */
+  public applyBrandKit(
+    kit: BrandKit,
+    options?: { generateGuidelinesBento?: boolean; animateEntrance?: boolean }
+  ): { isDark: boolean } {
+    this.pushUndo();
+    this.brandKit = { ...kit, guidelines: [...kit.guidelines] };
+    this.isDarkTheme = kit.isDark;
+    this.brandAccentHex = kit.primaryHex;
+    this.canvasBgHex = kit.surfaceHex;
+    this.fontPairing = kit.fontPairing;
+    this.cornerStyle = kit.cornerStyle;
+    this.canvasPadding = Math.max(8, Math.min(72, Math.round(kit.outerMargin)));
+    this.backdrop = kit.isDark ? 'dusk' : 'paper';
+
+    if (options?.generateGuidelinesBento) {
+      const rect = computeArtboardContentRect(
+        this.canvasWidth,
+        this.canvasHeight,
+        this.canvasPadding
+      );
+      const created = createIntentBentoDocument(rect, 'editorial-story', {
+        count: 6,
+        gutterPt: 16,
+        radiusPt: kit.cornerStyle === 'squircle' ? 20 : 10,
+        seed: 22109,
+        stylePreset: 'soft-modern',
+        hierarchyMode: 'hero-accent',
+      });
+      if (created.ok) {
+        const seeds = buildBrandGuidelineBentoCards(kit);
+        this.applyCardSeedsToDocument(created.value, seeds);
+        // Attach ingested brand logo onto the Logo Lockup card cleanly
+        if (kit.logoDataUrl) {
+          const logoCard = this.cards.find((c) => c.blockType === 'logo');
+          if (logoCard) {
+            logoCard.imageDataUrl = kit.logoDataUrl;
+            logoCard.hasScrim = false;
+          }
+        }
+        // In Stage mode, add silky staggered off-stage entrances if requested
+        if (this.studioMode === 'stage' && options.animateEntrance !== false) {
+          const ordered = [...this.cards].sort((a, b) => a.zOrderIndex - b.zOrderIndex);
+          ordered.forEach((card, idx) => {
+            card.keyframes = computeStaggeredKeyframesForCard(
+              idx,
+              card.rect,
+              undefined,
+              0.16,
+              this.stageDurationSec,
+              this.canvasWidth,
+              this.canvasHeight
+            );
+          });
+          this.stageTimeSec = 0;
+          this.stagePlaying = true;
+        }
+      }
+    } else if (this.activeDoc) {
+      const nextAnchor = computeArtboardContentRect(
+        this.canvasWidth,
+        this.canvasHeight,
+        this.canvasPadding
+      );
+      const resizedDoc: BentoDocumentState = {
+        ...this.activeDoc,
+        revision: this.activeDoc.revision + 1,
+        anchorRect: nextAnchor,
+      };
+      this.applyDocumentDirectly(resizedDoc);
+    }
+
+    this.cascadeThemeSyncFromSlideIndex(this.activeSlideIndex);
+    this.persistToLocalStorage();
+    this.emitChange(true);
+    return { isDark: kit.isDark };
+  }
+
   // --- Wave 1 Calm Studio Look & Craft Controls ---
 
   public setTheme(isDark: boolean): void {
@@ -1928,9 +2191,20 @@ export class WebStudioHost implements IBentoHost {
   }
 
   public setRadius(radiusPt: number, commitUndo = false): void {
-    if (!this.activeDoc) return;
-    const next = updateNonStructuralParams(this.activeDoc, { radiusPt });
-    this.commitDocMutation(next, commitUndo);
+    const clamped = Math.max(0, Math.min(48, radiusPt));
+    if (this.activeDoc) {
+      const next = updateNonStructuralParams(this.activeDoc, { radiusPt: clamped });
+      this.commitDocMutation(next, commitUndo);
+    } else if (commitUndo) {
+      this.pushUndo();
+    }
+    // Also update live cornerAdjustment on free-added Stage cards so Roundness always applies universally!
+    for (const card of this.cards) {
+      const minSide = Math.max(40, Math.min(card.rect.width, card.rect.height));
+      card.cornerAdjustment = Math.min(0.45, Math.max(0, clamped / minSide));
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
   }
 
   public setHeroBias(heroBias: number, commitUndo = false): void {
