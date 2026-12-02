@@ -518,6 +518,10 @@ export function App() {
             host.addCardImages(cardId, urls, true);
             showToast(urls.length > 1 ? `Added ${urls.length} photos as a live slideshow.` : 'Added photo to card.');
           }}
+          onSetCardVideo={(cardId, videoUrl, fileName) => {
+            host.setCardVideo(cardId, videoUrl, fileName, true);
+            showToast(`Added looping video clip "${fileName || 'clip'}" to card.`);
+          }}
           onSwapCardContents={(src, dst) => {
             host.swapCardContents(src, dst);
             showToast('Swapped tile contents.');
@@ -654,6 +658,7 @@ export function App() {
         snapshot={snapshot}
         isDarkTheme={isDark}
         onThemeSync={(nextDark) => setTheme(nextDark ? 'dark' : 'light')}
+        onFitAll={() => setFitAllSignal((s) => s + 1)}
         onClose={() => setTemplatesOpen(false)}
         onToast={showToast}
       />

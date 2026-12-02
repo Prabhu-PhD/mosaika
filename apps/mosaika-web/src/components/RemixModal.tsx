@@ -7,7 +7,7 @@ import {
   LAYOUT_INTENTS,
   previewTemplateLayout,
 } from '@bento/core';
-import { Bookmark, FileText, LayoutGrid, Sparkles, Wand2, X } from 'lucide-react';
+import { Bookmark, Clapperboard, FileText, LayoutGrid, Play, Sparkles, Wand2, X } from 'lucide-react';
 import {
   parseNotesToBentoPlan,
   SAMPLE_NOTE_PROMPTS,
@@ -17,9 +17,10 @@ import {
   type ShowcaseCategory,
   type StudioShowcase,
 } from '../showcases.js';
+import { STUDIO_SHOWREELS, type StudioShowreel } from '../showreels.js';
 import type { StudioSnapshot, WebStudioHost } from '../studioHost.js';
 
-export type TemplatesModalTab = 'showcases' | 'notes' | 'layouts';
+export type TemplatesModalTab = 'showreels' | 'showcases' | 'notes' | 'layouts';
 
 interface RemixModalProps {
   open: boolean;
@@ -28,6 +29,7 @@ interface RemixModalProps {
   snapshot: StudioSnapshot;
   isDarkTheme: boolean;
   onThemeSync: (isDark: boolean) => void;
+  onFitAll?: () => void;
   onClose: () => void;
   onToast: (message: string) => void;
 }
@@ -131,6 +133,7 @@ export function RemixModal({
   snapshot,
   isDarkTheme,
   onThemeSync,
+  onFitAll,
   onClose,
   onToast,
 }: RemixModalProps) {
@@ -181,6 +184,14 @@ export function RemixModal({
   const muted = isDarkTheme ? '#9CA3AF' : '#64748B';
   const accentBg = isDarkTheme ? '#F4F4F5' : '#18181B';
   const accentFg = isDarkTheme ? '#111216' : '#FFFFFF';
+
+  const handleApplyShowreel = (reel: StudioShowreel) => {
+    const { isDark } = host.applyShowreel(reel);
+    onThemeSync(isDark);
+    onClose();
+    setTimeout(() => onFitAll?.(), 150);
+    onToast(`Loaded "${reel.name}" (${reel.scenes.length} linked animated scenes).`);
+  };
 
   const handleApplyShowcase = (showcase: StudioShowcase) => {
     const { isDark } = host.applyShowcase(showcase);
@@ -260,12 +271,26 @@ export function RemixModal({
             </div>
           </div>
 
-          {/* 3-Tab Segmented Switch */}
+          {/* 4-Tab Segmented Switch */}
           <div className="flex items-center gap-2">
             <div
               className="inline-flex items-center rounded-xl p-1"
               style={{ backgroundColor: well }}
             >
+              <button
+                type="button"
+                data-testid="remix-tab-showreels"
+                onClick={() => setTab('showreels')}
+                className="h-7 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: tab === 'showreels' ? surface : 'transparent',
+                  color: tab === 'showreels' ? fg : muted,
+                  boxShadow: tab === 'showreels' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                <Clapperboard className="w-3.5 h-3.5" />
+                <span>Showreels ({STUDIO_SHOWREELS.length})</span>
+              </button>
               <button
                 type="button"
                 data-testid="remix-tab-showcases"
@@ -278,7 +303,7 @@ export function RemixModal({
                 }}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Starter Designs ({STUDIO_SHOWCASES.length})</span>
+                <span>Starters ({STUDIO_SHOWCASES.length})</span>
               </button>
               <button
                 type="button"
@@ -292,7 +317,7 @@ export function RemixModal({
                 }}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span>Paste Notes</span>
+                <span>Notes</span>
               </button>
               <button
                 type="button"
@@ -306,7 +331,7 @@ export function RemixModal({
                 }}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>Empty Layouts (144)</span>
+                <span>Layouts (144)</span>
               </button>
             </div>
 
@@ -322,6 +347,128 @@ export function RemixModal({
             </button>
           </div>
         </div>
+
+        {/* Tab 0: Curated Multi-Scene Showreel Templates */}
+        {tab === 'showreels' && (
+          <div className="flex-1 min-h-0 overflow-y-auto p-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {STUDIO_SHOWREELS.map((reel) => (
+                <button
+                  key={reel.id}
+                  type="button"
+                  data-testid={`showreel-card-${reel.id}`}
+                  onClick={() => handleApplyShowreel(reel)}
+                  className="group text-left rounded-2xl p-4 flex flex-col gap-3 cursor-pointer transition-all hover:shadow-lg"
+                  style={{
+                    backgroundColor: well,
+                    border: `1px solid ${border}`,
+                  }}
+                >
+                  {/* 3-Scene Storyboard Strip Visual Preview */}
+                  <div
+                    className="w-full h-[116px] rounded-xl p-3 flex items-center justify-between gap-2 relative overflow-hidden"
+                    style={{
+                      backgroundColor: reel.isDark ? '#0D1017' : '#FFFFFF',
+                      border: `1px solid ${border}`,
+                    }}
+                  >
+                    {reel.scenes.map((sc, sIdx) => (
+                      <div key={sc.title} className="flex-1 h-full flex flex-col gap-1 min-w-0">
+                        <div className="flex items-center gap-1">
+                          <span
+                            className="px-1 py-0.5 rounded font-mono text-[8.5px] font-bold"
+                            style={{ backgroundColor: reel.brandAccentHex, color: '#FFFFFF' }}
+                          >
+                            0{sIdx + 1}
+                          </span>
+                          <span
+                            className="text-[9.5px] font-semibold truncate"
+                            style={{ color: reel.isDark ? '#E4E4E7' : '#334155' }}
+                          >
+                            {sc.title}
+                          </span>
+                        </div>
+                        <div
+                          className="flex-1 rounded-lg p-1.5 grid grid-cols-3 grid-rows-2 gap-1"
+                          style={{
+                            backgroundColor: reel.isDark
+                              ? 'rgba(255,255,255,0.04)'
+                              : 'rgba(15,23,42,0.03)',
+                            border: `1px solid ${
+                              reel.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)'
+                            }`,
+                          }}
+                        >
+                          <div
+                            className="col-span-2 row-span-1 rounded"
+                            style={{ backgroundColor: reel.brandAccentHex, opacity: 0.9 }}
+                          />
+                          <div
+                            className="col-span-1 row-span-2 rounded"
+                            style={{
+                              backgroundColor: reel.isDark
+                                ? 'rgba(255,255,255,0.12)'
+                                : 'rgba(15,23,42,0.10)',
+                            }}
+                          />
+                          <div
+                            className="col-span-1 row-span-1 rounded"
+                            style={{
+                              backgroundColor: reel.isDark
+                                ? 'rgba(255,255,255,0.10)'
+                                : 'rgba(15,23,42,0.08)',
+                            }}
+                          />
+                          <div
+                            className="col-span-1 row-span-1 rounded"
+                            style={{
+                              backgroundColor: reel.isDark
+                                ? 'rgba(255,255,255,0.10)'
+                                : 'rgba(15,23,42,0.08)',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13.5px] font-semibold truncate">{reel.name}</span>
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0"
+                          style={{
+                            backgroundColor: `${reel.brandAccentHex}18`,
+                            color: reel.brandAccentHex,
+                          }}
+                        >
+                          {reel.tag}
+                        </span>
+                      </div>
+                      <p className="text-[11px] mt-1 leading-relaxed" style={{ color: muted }}>
+                        {reel.caption}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="font-mono text-[10.5px]" style={{ color: muted }}>
+                      {reel.aspectLabel} · {reel.scenes.length} Scenes · {reel.easing}
+                    </span>
+                    <span
+                      className="h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-transform group-hover:translate-x-0.5"
+                      style={{ backgroundColor: accentBg, color: accentFg }}
+                    >
+                      <Play className="w-3 h-3" />
+                      <span>Load Showreel</span>
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Tab 1: Starter Designs */}
         {tab === 'showcases' && (

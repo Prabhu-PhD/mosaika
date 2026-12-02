@@ -71,6 +71,7 @@ import {
 } from './bentoMorph.js';
 import { parseNotesToBentoPlan, type NotesToBentoPlan } from './notesToBento.js';
 import type { ShowcaseCardSeed, StudioShowcase } from './showcases.js';
+import type { StudioShowreel } from './showreels.js';
 import {
   DEFAULT_MOTION_SETTINGS,
   type ArtboardBackdropId,
@@ -105,6 +106,11 @@ export interface StudioCard {
   surfaceTreatment?: CardSurfaceTreatment;
   imageDataUrl?: string;
   images?: string[];
+  videoUrl?: string;
+  videoName?: string;
+  mediaFit?: 'cover' | 'contain';
+  mediaFocalX?: number;
+  mediaFocalY?: number;
   slideshowTransition?: SlideshowTransition;
   slideshowIntervalSec?: number;
   hasScrim?: boolean;
@@ -616,6 +622,11 @@ export class WebStudioHost implements IBentoHost {
           (this.backdrop !== 'paper' && spec.role !== 'hero' ? 'glass' : 'solid'),
         imageDataUrl: prev?.imageDataUrl,
         images: prev?.images ? [...prev.images] : undefined,
+        videoUrl: prev?.videoUrl,
+        videoName: prev?.videoName,
+        mediaFit: prev?.mediaFit,
+        mediaFocalX: prev?.mediaFocalX,
+        mediaFocalY: prev?.mediaFocalY,
         slideshowTransition: prev?.slideshowTransition,
         slideshowIntervalSec: prev?.slideshowIntervalSec,
         hasScrim: prev?.hasScrim,
@@ -623,15 +634,16 @@ export class WebStudioHost implements IBentoHost {
         borderStyle: prev?.borderStyle,
         shadowDepth: prev?.shadowDepth,
         textScale: prev?.textScale,
-        style: prev?.imageDataUrl
-          ? { ...baseStyle, textColorHex: '#FFFFFF' }
-          : prev?.customFillHex
-            ? {
-                ...baseStyle,
-                fillHex: prev.customFillHex,
-                textColorHex: pickCrispTextOnCustomFill(prev.customFillHex),
-              }
-            : baseStyle,
+        style:
+          prev?.imageDataUrl || prev?.videoUrl
+            ? { ...baseStyle, textColorHex: '#FFFFFF' }
+            : prev?.customFillHex
+              ? {
+                  ...baseStyle,
+                  fillHex: prev.customFillHex,
+                  textColorHex: pickCrispTextOnCustomFill(prev.customFillHex),
+                }
+              : baseStyle,
       };
     });
 
@@ -1541,9 +1553,10 @@ export class WebStudioHost implements IBentoHost {
         target.style = {
           ...target.style,
           fillHex: patch.customFillHex.toUpperCase(),
-          textColorHex: target.imageDataUrl
-            ? '#FFFFFF'
-            : pickCrispTextOnCustomFill(patch.customFillHex),
+          textColorHex:
+            target.imageDataUrl || target.videoUrl
+              ? '#FFFFFF'
+              : pickCrispTextOnCustomFill(patch.customFillHex),
         };
       } else if (this.activeDoc) {
         this.applyDocumentDirectly(this.activeDoc);
@@ -1556,13 +1569,73 @@ export class WebStudioHost implements IBentoHost {
     this.emitChange(false);
   }
 
+  public setCardVideo(
+    cardId: string,
+    videoUrl: string,
+    videoName?: string,
+    addScrim = true
+  ): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    this.pushUndo();
+    target.videoUrl = videoUrl;
+    target.videoName = videoName || 'video-clip.mp4';
+    target.hasScrim = addScrim;
+    target.mediaFit = target.mediaFit ?? 'cover';
+    target.mediaFocalX = target.mediaFocalX ?? 50;
+    target.mediaFocalY = target.mediaFocalY ?? 50;
+    target.style = { ...target.style, textColorHex: '#FFFFFF' };
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public clearCardVideo(cardId: string): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    this.pushUndo();
+    target.videoUrl = undefined;
+    target.videoName = undefined;
+    if (!target.imageDataUrl && !(target.images && target.images.length > 0)) {
+      target.hasScrim = false;
+      if (this.activeDoc) {
+        this.applyDocumentDirectly(this.activeDoc);
+      }
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public setCardMediaFraming(
+    cardId: string,
+    patch: {
+      mediaFit?: 'cover' | 'contain';
+      mediaFocalX?: number;
+      mediaFocalY?: number;
+    }
+  ): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    this.pushUndo();
+    if (patch.mediaFit !== undefined) target.mediaFit = patch.mediaFit;
+    if (patch.mediaFocalX !== undefined) {
+      target.mediaFocalX = Math.max(0, Math.min(100, Math.round(patch.mediaFocalX)));
+    }
+    if (patch.mediaFocalY !== undefined) {
+      target.mediaFocalY = Math.max(0, Math.min(100, Math.round(patch.mediaFocalY)));
+    }
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
   public clearCardImage(cardId: string): void {
     const target = this.cards.find((c) => c.id === cardId);
     if (!target) return;
     this.pushUndo();
     target.imageDataUrl = undefined;
     target.images = undefined;
-    target.hasScrim = false;
+    if (!target.videoUrl) {
+      target.hasScrim = false;
+    }
     if (this.activeDoc) {
       this.applyDocumentDirectly(this.activeDoc);
     }
@@ -1591,6 +1664,11 @@ export class WebStudioHost implements IBentoHost {
       surfaceTreatment: a.surfaceTreatment,
       imageDataUrl: a.imageDataUrl,
       images: a.images,
+      videoUrl: a.videoUrl,
+      videoName: a.videoName,
+      mediaFit: a.mediaFit,
+      mediaFocalX: a.mediaFocalX,
+      mediaFocalY: a.mediaFocalY,
       slideshowTransition: a.slideshowTransition,
       slideshowIntervalSec: a.slideshowIntervalSec,
       hasScrim: a.hasScrim,
@@ -1610,6 +1688,11 @@ export class WebStudioHost implements IBentoHost {
     a.surfaceTreatment = b.surfaceTreatment;
     a.imageDataUrl = b.imageDataUrl;
     a.images = b.images;
+    a.videoUrl = b.videoUrl;
+    a.videoName = b.videoName;
+    a.mediaFit = b.mediaFit;
+    a.mediaFocalX = b.mediaFocalX;
+    a.mediaFocalY = b.mediaFocalY;
     a.slideshowTransition = b.slideshowTransition;
     a.slideshowIntervalSec = b.slideshowIntervalSec;
     a.hasScrim = b.hasScrim;
@@ -1628,6 +1711,11 @@ export class WebStudioHost implements IBentoHost {
     b.surfaceTreatment = tmp.surfaceTreatment;
     b.imageDataUrl = tmp.imageDataUrl;
     b.images = tmp.images;
+    b.videoUrl = tmp.videoUrl;
+    b.videoName = tmp.videoName;
+    b.mediaFit = tmp.mediaFit;
+    b.mediaFocalX = tmp.mediaFocalX;
+    b.mediaFocalY = tmp.mediaFocalY;
     b.slideshowTransition = tmp.slideshowTransition;
     b.slideshowIntervalSec = tmp.slideshowIntervalSec;
     b.hasScrim = tmp.hasScrim;
@@ -2529,6 +2617,107 @@ export class WebStudioHost implements IBentoHost {
   }
 
   /**
+   * Loads a curated multi-scene Showreel Template (3 linked Artboards on the infinite canvas,
+   * unified Brand Kit, per-scene morph choreography, and automatic Slide + Theme Sync arrows).
+   */
+  public applyShowreel(reel: StudioShowreel): { isDark: boolean } {
+    const preset = CANVAS_PRESETS.find((p) => p.id === reel.presetId) ?? CANVAS_PRESETS[0]!;
+    this.pushUndo();
+
+    this.presetId = preset.id;
+    this.canvasWidth = preset.width;
+    this.canvasHeight = preset.height;
+    this.canvasPadding = preset.defaultPadding;
+    this.isDarkTheme = reel.isDark;
+    this.canvasBgHex = reel.isDark ? '#0B0D12' : '#FFFFFF';
+    this.brandAccentHex = reel.brandAccentHex;
+    this.backdrop = reel.backdrop;
+    this.backdropImageUrl = undefined;
+    this.grainEnabled = reel.grainEnabled;
+    this.cornerStyle = reel.cornerStyle;
+    this.fontPairing = reel.fontPairing;
+    this.hoverMode = 'lift';
+
+    const rect = computeArtboardContentRect(
+      this.canvasWidth,
+      this.canvasHeight,
+      this.canvasPadding
+    );
+
+    const nextSlides: StudioSlideRecord[] = [];
+    const gapX = 200;
+    const savedSlides = this.slides;
+    this.slides = [];
+
+    reel.scenes.forEach((scene, idx) => {
+      const created = createIntentBentoDocument(rect, scene.intent, {
+        count: scene.count,
+        gutterPt: reel.gutterPt,
+        radiusPt: reel.radiusPt,
+        seed: scene.seed,
+        stylePreset: reel.stylePreset,
+        hierarchyMode: 'hero-accent',
+      });
+      if (!created.ok) return;
+
+      this.motionSettings = {
+        ...DEFAULT_MOTION_SETTINGS,
+        style: 'spring',
+        choreography: scene.choreography,
+        easing: reel.easing,
+        cameraMotion: reel.cameraMotion,
+        loopDurationSec: reel.sceneDurationSec,
+        lightSweep: true,
+        syncSlideshows: true,
+        animateMetrics: true,
+      };
+      this.customBeats = [];
+      this.editingBeatId = null;
+
+      const rec = this.captureCurrentSlideRecord(undefined, scene.title);
+      rec.customTitle = true;
+      rec.boardX = idx * (this.canvasWidth + gapX);
+      rec.boardY = 0;
+      nextSlides.push(rec);
+      this.slides = nextSlides;
+      this.activeSlideIndex = nextSlides.length - 1;
+
+      this.cards = [];
+      this.applyCardSeedsToDocument(created.value, scene.cards);
+      this.syncActiveSlideRecord();
+    });
+
+    if (nextSlides.length === 0) {
+      this.slides = savedSlides;
+      return { isDark: this.isDarkTheme };
+    }
+
+    this.slides = nextSlides;
+    this.connectors = [];
+    for (let i = 0; i < nextSlides.length - 1; i++) {
+      this.connectors.push({
+        id: `conn_${this.connectorSeq++}`,
+        fromId: nextSlides[i]!.id,
+        fromPort: 'right',
+        toId: nextSlides[i + 1]!.id,
+        toPort: 'left',
+        label: 'Slide',
+        syncTheme: true,
+        transition: 'slide',
+      });
+    }
+
+    this.activeSlideIndex = 0;
+    this.storyboardPlaying = false;
+    this.loadSlideRecordIntoActiveCanvas(nextSlides[0]!);
+    this.motionPlaying = true;
+    this.animationRunId += 1;
+    this.persistToLocalStorage();
+    this.emitChange(true);
+    return { isDark: this.isDarkTheme };
+  }
+
+  /**
    * Idea #2: 1-Click "+ Adapt Size" Sibling Board.
    * Clones the source artboard's content, widgets, and brand theme onto a new size right beside it.
    */
@@ -3254,7 +3443,7 @@ export class WebStudioHost implements IBentoHost {
     for (const card of this.cards) {
       const style = bySlot.get(card.slotId);
       if (!style) continue;
-      if (card.imageDataUrl) {
+      if (card.imageDataUrl || card.videoUrl) {
         card.style = { ...style, textColorHex: '#FFFFFF' };
       } else if (card.customFillHex) {
         card.style = {
@@ -3275,7 +3464,7 @@ export class WebStudioHost implements IBentoHost {
     const source = this.cards.find((c) => this.selectedCardIds.includes(c.id));
     if (!source) return;
     for (const card of this.cards) {
-      if (card.id === source.id || card.imageDataUrl) continue;
+      if (card.id === source.id || card.imageDataUrl || card.videoUrl) continue;
       card.style = { ...source.style, slotId: card.slotId };
     }
     this.emitChange(false);

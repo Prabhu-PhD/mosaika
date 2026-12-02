@@ -32,6 +32,7 @@ export interface StudioCanvasProps {
   onUpdateCardText: (cardId: string, text: string) => void;
   onSetCardImage: (cardId: string, dataUrl: string) => void;
   onAddCardImages?: (cardId: string, dataUrls: string[]) => void;
+  onSetCardVideo?: (cardId: string, videoUrl: string, fileName?: string) => void;
   onSwapCardContents: (sourceId: string, targetId: string) => void;
   onDeleteCard: (cardId: string) => void;
   onResizeSplit: (
@@ -144,6 +145,7 @@ export function StudioCanvas({
   onUpdateCardText,
   onSetCardImage,
   onAddCardImages,
+  onSetCardVideo,
   onSwapCardContents,
   onDeleteCard,
   onResizeSplit,
@@ -419,7 +421,15 @@ export function StudioCanvas({
       return;
     }
 
-    const files = Array.from(e.dataTransfer.files ?? []).filter((f) => f.type.startsWith('image/'));
+    const droppedFiles = Array.from(e.dataTransfer.files ?? []);
+    const videoFile = droppedFiles.find((f) => f.type.startsWith('video/'));
+    if (videoFile && onSetCardVideo) {
+      const objectUrl = URL.createObjectURL(videoFile);
+      onSetCardVideo(targetCardId, objectUrl, videoFile.name);
+      return;
+    }
+
+    const files = droppedFiles.filter((f) => f.type.startsWith('image/'));
     if (files.length === 0) return;
     const urls = (await Promise.all(files.map(readImageFileAsDataUrl))).filter(
       (u): u is string => Boolean(u)
@@ -516,7 +526,7 @@ export function StudioCanvas({
                   (card.blockType === 'kpi' || card.blockType === 'proof' || card.blockType === 'qr');
                 const isGlass =
                   card.surfaceTreatment === 'glass' &&
-                  (!card.imageDataUrl || card.blockType === 'mockup');
+                  ((!card.imageDataUrl && !card.videoUrl) || card.blockType === 'mockup');
                 const bgStyle: React.CSSProperties = isGlass
                   ? {
                       backgroundColor: isDarkTheme
@@ -545,9 +555,10 @@ export function StudioCanvas({
                     }`}
                     style={{
                       ...bgStyle,
-                      color: card.imageDataUrl && card.blockType !== 'mockup'
-                        ? '#FFFFFF'
-                        : card.style.textColorHex,
+                      color:
+                        (card.imageDataUrl || card.videoUrl) && card.blockType !== 'mockup'
+                          ? '#FFFFFF'
+                          : card.style.textColorHex,
                       minHeight: card.role === 'hero' ? 170 : isCompact ? 128 : 136,
                       boxShadow: isSelected ? '0 0 0 2px #0EA5E9' : undefined,
                       fontFamily: fontSpec.bodyFamily,
@@ -1212,11 +1223,49 @@ export function StudioCanvas({
                   </g>
                 )}
 
-                {/* Clipped Full-Bleed Photo or Multi-Image Seamless Slideshow (Mockup cards render inside device bezel!) */}
-                {!isMockup &&
+                {/* Clipped Live Looping Video Clip, Seamless Slideshow, or Framed Photo (Mockups render inside device bezel!) */}
+                {!isMockup && card.videoUrl ? (
+                  <g clipPath={`url(#studio-clip-${card.id})`} pointerEvents="none">
+                    <foreignObject
+                      x={card.rect.left}
+                      y={card.rect.top}
+                      width={card.rect.width}
+                      height={card.rect.height}
+                    >
+                      <div className="relative w-full h-full overflow-hidden">
+                        <video
+                          data-testid={`card-video-media-${card.id}`}
+                          src={card.videoUrl}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          className="w-full h-full block"
+                          style={{
+                            objectFit: card.mediaFit ?? 'cover',
+                            objectPosition: `${card.mediaFocalX ?? 50}% ${card.mediaFocalY ?? 50}%`,
+                          }}
+                        />
+                        {card.hasScrim !== false && (
+                          <div
+                            className="absolute inset-0 pointer-events-none"
+                            style={{
+                              background:
+                                'linear-gradient(180deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.22) 55%, rgba(0,0,0,0.70) 100%)',
+                            }}
+                          />
+                        )}
+                      </div>
+                    </foreignObject>
+                  </g>
+                ) : !isMockup &&
                   ((card.images && card.images.length > 1) ||
                     (card.blockType === 'slideshow' &&
-                      ((card.images && card.images.length > 0) || card.imageDataUrl))) ? (
+                      ((card.images && card.images.length > 0) || card.imageDataUrl)) ||
+                    (card.imageDataUrl &&
+                      (card.mediaFit === 'contain' ||
+                        (card.mediaFocalX !== undefined && card.mediaFocalX !== 50) ||
+                        (card.mediaFocalY !== undefined && card.mediaFocalY !== 50)))) ? (
                   <g clipPath={`url(#studio-clip-${card.id})`}>
                     <foreignObject
                       x={card.rect.left}
@@ -1236,6 +1285,9 @@ export function StudioCanvas({
                         intervalSec={card.slideshowIntervalSec ?? 3.2}
                         hasScrim={card.hasScrim !== false}
                         showDots={!isEditing && !isMorphingLive}
+                        mediaFit={card.mediaFit ?? 'cover'}
+                        focalX={card.mediaFocalX ?? 50}
+                        focalY={card.mediaFocalY ?? 50}
                         forcedIndex={
                           isMorphingLive && snapshot.motionSettings.syncSlideshows && morphFrame
                             ? morphFrame.beatIndex

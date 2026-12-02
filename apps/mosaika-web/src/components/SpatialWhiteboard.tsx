@@ -41,6 +41,7 @@ export interface SpatialWhiteboardProps {
   onUpdateCardText: (cardId: string, text: string) => void;
   onSetCardImage: (cardId: string, dataUrl: string) => void;
   onAddCardImages?: (cardId: string, dataUrls: string[]) => void;
+  onSetCardVideo?: (cardId: string, videoUrl: string, fileName?: string) => void;
   onSwapCardContents: (sourceId: string, targetId: string) => void;
   onDeleteCard: (cardId: string) => void;
   onResizeSplit: (
@@ -247,6 +248,7 @@ export function SpatialWhiteboard({
   onUpdateCardText,
   onSetCardImage,
   onAddCardImages,
+  onSetCardVideo,
   onSwapCardContents,
   onDeleteCard,
   onResizeSplit,
@@ -1147,6 +1149,7 @@ export function SpatialWhiteboard({
                   onUpdateCardText={onUpdateCardText}
                   onSetCardImage={onSetCardImage}
                   onAddCardImages={onAddCardImages}
+                  onSetCardVideo={onSetCardVideo}
                   onSwapCardContents={onSwapCardContents}
                   onDeleteCard={onDeleteCard}
                   onResizeSplit={onResizeSplit}

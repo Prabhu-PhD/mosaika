@@ -7,6 +7,9 @@ export interface CardSlideshowMediaProps {
   intervalSec?: number;
   hasScrim?: boolean;
   showDots?: boolean;
+  mediaFit?: 'cover' | 'contain';
+  focalX?: number;
+  focalY?: number;
   /** Optional Beat-synced slide index when Bento Morph choreography is playing */
   forcedIndex?: number | null;
 }
@@ -21,6 +24,9 @@ export function CardSlideshowMedia({
   intervalSec = 3.2,
   hasScrim = true,
   showDots = true,
+  mediaFit = 'cover',
+  focalX = 50,
+  focalY = 50,
   forcedIndex = null,
 }: CardSlideshowMediaProps) {
   const [activeIdx, setActiveIdx] = useState(0);
@@ -63,7 +69,11 @@ export function CardSlideshowMedia({
                 src={src}
                 alt={`Slide ${i + 1}`}
                 draggable={false}
-                className="w-full h-full object-cover block"
+                className="w-full h-full block"
+                style={{
+                  objectFit: mediaFit,
+                  objectPosition: `${focalX}% ${focalY}%`,
+                }}
               />
             </div>
           ))}
@@ -77,8 +87,10 @@ export function CardSlideshowMedia({
               src={src}
               alt={`Slide ${i + 1}`}
               draggable={false}
-              className="absolute inset-0 w-full h-full object-cover block"
+              className="absolute inset-0 w-full h-full block"
               style={{
+                objectFit: mediaFit,
+                objectPosition: `${focalX}% ${focalY}%`,
                 opacity: isActive ? 1 : 0,
                 transition: 'opacity 850ms cubic-bezier(0.22, 1, 0.36, 1)',
                 animation:

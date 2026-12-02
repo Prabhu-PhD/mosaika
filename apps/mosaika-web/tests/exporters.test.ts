@@ -22,8 +22,14 @@ import { exportDeckToPptxBytes, exportToPptxBytes } from '../src/pptxExporter.js
 import { parseNotesToBentoPlan, SAMPLE_NOTE_PROMPTS } from '../src/notesToBento.js';
 import { computeArtboardContentRect } from '../src/presets.js';
 import { STUDIO_SHOWCASES } from '../src/showcases.js';
+import { STUDIO_SHOWREELS } from '../src/showreels.js';
 import { WebStudioHost } from '../src/studioHost.js';
-import { computeCardMotionState } from '../src/videoExporter.js';
+import {
+  computeCardMotionState,
+  computeMediaFrameRect,
+  resolveVideoMimeAndExt,
+  resolveVideoResolution,
+} from '../src/videoExporter.js';
 import {
   buildSquirclePath,
   extractDominantBrandColorFromRgba,
@@ -907,5 +913,111 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     expect(host.getSnapshot().motionPlaying).toBe(true);
     host.setStoryboardPlaying(false);
     expect(host.getSnapshot().storyboardPlaying).toBe(false);
+  });
+
+  it('supports Phase 2 live video clips, smart media framing (Fill/Fit + focal anchor), and 4 curated multi-scene Showreels', () => {
+    const host = new WebStudioHost({ skipDefaultSeed: false });
+    const card = host.getSnapshot().cards[0]!;
+
+    // 1. Live looping video clip + smart media framing with clamping & layout-edit persistence
+    host.setCardVideo(card.id, 'blob:https://mosaika.test/demo-clip', 'hero-loop.mp4', true);
+    host.setCardMediaFraming(card.id, { mediaFit: 'contain', mediaFocalX: 120, mediaFocalY: -10 });
+
+    let updated = host.getSnapshot().cards.find((c) => c.id === card.id)!;
+    expect(updated.videoUrl).toBe('blob:https://mosaika.test/demo-clip');
+    expect(updated.videoName).toBe('hero-loop.mp4');
+    expect(updated.hasScrim).toBe(true);
+    expect(updated.style.textColorHex).toBe('#FFFFFF');
+    expect(updated.mediaFit).toBe('contain');
+    expect(updated.mediaFocalX).toBe(100);
+    expect(updated.mediaFocalY).toBe(0);
+
+    // Changing gutter / radius triggers applyDocumentDirectly — video & framing MUST survive!
+    host.setGutter(22, false);
+    updated = host.getSnapshot().cards.find((c) => c.id === card.id)!;
+    expect(updated.videoUrl).toBe('blob:https://mosaika.test/demo-clip');
+    expect(updated.mediaFit).toBe('contain');
+    expect(updated.mediaFocalX).toBe(100);
+    expect(updated.style.textColorHex).toBe('#FFFFFF');
+
+    // Clearing video resets scrim when no image remains
+    host.clearCardVideo(card.id);
+    updated = host.getSnapshot().cards.find((c) => c.id === card.id)!;
+    expect(updated.videoUrl).toBeUndefined();
+    expect(updated.hasScrim).toBe(false);
+
+    // 2. All 4 Curated Multi-Scene Showreels build 3 linked scenes cleanly with zero overlap
+    expect(STUDIO_SHOWREELS).toHaveLength(4);
+    for (const reel of STUDIO_SHOWREELS) {
+      const reelHost = new WebStudioHost({ startBlank: true });
+      const applied = reelHost.applyShowreel(reel);
+      expect(applied.isDark).toBe(reel.isDark);
+
+      const snap = reelHost.getSnapshot();
+      expect(snap.slides).toHaveLength(3);
+      expect(snap.activeSlideIndex).toBe(0);
+      expect(snap.connectors).toHaveLength(2);
+      expect(snap.connectors[0]!.syncTheme).toBe(true);
+      expect(snap.connectors[1]!.syncTheme).toBe(true);
+      expect(snap.motionPlaying).toBe(true);
+      expect(snap.slides[1]!.boardX).toBeGreaterThan(snap.slides[0]!.boardX);
+      expect(snap.slides[2]!.boardX).toBeGreaterThan(snap.slides[1]!.boardX);
+
+      // Every scene has valid non-empty cards with zero overlap
+      for (const slideSnap of reelHost.getAllSlideSnapshots()) {
+        expect(slideSnap.cards.length).toBeGreaterThanOrEqual(3);
+        for (let i = 0; i < slideSnap.cards.length; i++) {
+          for (let j = i + 1; j < slideSnap.cards.length; j++) {
+            const a = slideSnap.cards[i]!.rect;
+            const b = slideSnap.cards[j]!.rect;
+            const ox = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
+            const oy = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top);
+            expect(ox > 0.5 && oy > 0.5).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('supports Phase 3 Pro Reel resolution scaling, MP4/WebM codec fallback, and focal-point media rect framing', () => {
+    // 1. Even-pixel aspect-preserving resolution scaling (720p, 1080p, 4K)
+    const r720 = resolveVideoResolution(1440, 900, '720p');
+    expect(r720).toEqual({ width: 1280, height: 800, videoBitsPerSecond: 6_000_000 });
+
+    const r1080 = resolveVideoResolution(1440, 900, '1080p');
+    expect(r1080).toEqual({ width: 1920, height: 1200, videoBitsPerSecond: 12_000_000 });
+
+    const r4k = resolveVideoResolution(1080, 1350, '4k');
+    expect(r4k.height).toBe(3840);
+    expect(r4k.width % 2).toBe(0);
+    expect(r4k.videoBitsPerSecond).toBe(24_000_000);
+
+    // 2. Native MP4 preferred when supported; clean fallback to VP9 WebM otherwise
+    const mp4Native = resolveVideoMimeAndExt('mp4', (m) => m.startsWith('video/mp4'));
+    expect(mp4Native.extension).toBe('mp4');
+    expect(mp4Native.fellBackToWebm).toBe(false);
+
+    const mp4Fallback = resolveVideoMimeAndExt('mp4', (m) => m === 'video/webm;codecs=vp9');
+    expect(mp4Fallback.extension).toBe('webm');
+    expect(mp4Fallback.mimeType).toBe('video/webm;codecs=vp9');
+    expect(mp4Fallback.fellBackToWebm).toBe(true);
+
+    const explicitWebm = resolveVideoMimeAndExt('webm', (m) => m === 'video/webm;codecs=vp9');
+    expect(explicitWebm.extension).toBe('webm');
+    expect(explicitWebm.fellBackToWebm).toBe(false);
+
+    // 3. Cover vs Contain + focal anchor framing math
+    const coverTopLeft = computeMediaFrameRect(1600, 800, 0, 0, 400, 400, 'cover', 0, 50);
+    expect(coverTopLeft.dw).toBe(800);
+    expect(coverTopLeft.dh).toBe(400);
+    expect(coverTopLeft.dx).toBe(0);
+
+    const coverRight = computeMediaFrameRect(1600, 800, 0, 0, 400, 400, 'cover', 100, 50);
+    expect(coverRight.dx).toBe(-400);
+
+    const containBottom = computeMediaFrameRect(1600, 800, 0, 0, 400, 400, 'contain', 50, 100);
+    expect(containBottom.dw).toBe(400);
+    expect(containBottom.dh).toBe(200);
+    expect(containBottom.dy).toBe(200);
   });
 });

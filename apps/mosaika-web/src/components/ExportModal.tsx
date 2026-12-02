@@ -25,6 +25,12 @@ import {
   triggerFileDownload,
 } from '../exporters.js';
 import type { ShareableStudioPayload, StudioSnapshot, WebStudioHost } from '../studioHost.js';
+import {
+  exportDeckToReel,
+  resolveVideoResolution,
+  type VideoExportFormat,
+  type VideoExportResolution,
+} from '../videoExporter.js';
 
 export interface ExportModalProps {
   open: boolean;
@@ -53,6 +59,12 @@ export function ExportModal({
   const [exportingVideo, setExportingVideo] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [videoNotice, setVideoNotice] = useState<string | null>(null);
+  const [videoFormat, setVideoFormat] = useState<VideoExportFormat>('mp4');
+  const [videoResolution, setVideoResolution] = useState<VideoExportResolution>('1080p');
+  const [videoFps, setVideoFps] = useState<30 | 60>(60);
+  const [videoLoops, setVideoLoops] = useState<1 | 2>(1);
+  const [videoScope, setVideoScope] = useState<'all' | 'active'>('all');
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [workspaceMsg, setWorkspaceMsg] = useState<string | null>(null);
@@ -127,15 +139,31 @@ export function ExportModal({
     setExportingVideo(true);
     setVideoProgress(0);
     setVideoError(null);
+    setVideoNotice(null);
     try {
-      const { exportDeckToWebmBlob } = await import('../videoExporter.js');
-      const deckSnapshots = host.getFlowOrderedSlideSnapshots();
-      const blob = await exportDeckToWebmBlob(deckSnapshots, {
-        fps: 60,
-        slideDurationSec: 3.0,
+      const targetSnapshots =
+        slideCount > 1 && videoScope === 'all'
+          ? host.getFlowOrderedSlideSnapshots()
+          : [snapshot];
+      const result = await exportDeckToReel(targetSnapshots, {
+        fps: videoFps,
+        resolution: videoResolution,
+        format: videoFormat,
+        loops: videoLoops,
+        slideDurationSec: 3.2,
         onProgress: (r) => setVideoProgress(Math.round(r * 100)),
       });
-      triggerFileDownload(blob, `${baseFilename}-motion.webm`);
+      const scopeSlug = targetSnapshots.length > 1 ? `-${targetSnapshots.length}scenes` : '';
+      const loopSlug = videoLoops > 1 ? `-${videoLoops}x` : '';
+      triggerFileDownload(
+        result.blob,
+        `${baseFilename}${scopeSlug}-${videoResolution}-${videoFps}fps${loopSlug}.${result.extension}`
+      );
+      if (result.fellBackToWebm) {
+        setVideoNotice('Native MP4 recording is not supported by this browser — saved as high-bitrate .webm instead.');
+      } else {
+        setVideoNotice(`Saved ${result.width}×${result.height} ${result.extension.toUpperCase()} reel.`);
+      }
     } catch (err) {
       setVideoError(err instanceof Error ? err.message : 'Video export failed.');
     } finally {
@@ -304,7 +332,219 @@ export function ExportModal({
         <div className="p-5 space-y-4 overflow-y-auto">
           {activeTab === 'visual' ? (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {/* Featured Pro Reel Exporter (Phase 3) */}
+              {(() => {
+                const resolvedDim = resolveVideoResolution(
+                  snapshot.canvasWidth,
+                  snapshot.canvasHeight,
+                  videoResolution
+                );
+                const pillStyle = (active: boolean): React.CSSProperties => ({
+                  backgroundColor: active ? primaryBg : 'transparent',
+                  color: active ? primaryFg : muted,
+                });
+                const selectedSceneCount = slideCount > 1 && videoScope === 'all' ? slideCount : 1;
+                return (
+                  <div
+                    data-testid="export-pro-reel-card"
+                    className="p-4 rounded-xl space-y-3"
+                    style={{ backgroundColor: well, border: `1px solid ${border}` }}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 text-[13px] font-semibold flex-wrap">
+                          <Film className="w-4 h-4 shrink-0" />
+                          <span>Motion Showreel Export</span>
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold"
+                            style={{ backgroundColor: surface, color: muted, border: `1px solid ${border}` }}
+                          >
+                            {resolvedDim.width}×{resolvedDim.height} · {videoFps}fps · {videoFormat.toUpperCase()}
+                          </span>
+                        </div>
+                        <p className="text-[11px] mt-1 leading-relaxed" style={{ color: muted }}>
+                          {selectedSceneCount > 1
+                            ? `Records all ${selectedSceneCount} linked storyboard scenes with smooth crossfade transitions, morph choreography, camera motion & live video clips.`
+                            : 'Records Bento Morph keyframes, custom easing, camera motion, focal-point framing & live looping video clips directly in your browser.'}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid="btn-download-video"
+                        disabled={exportingVideo}
+                        onClick={() => void handleDownloadVideo()}
+                        className="h-9 px-4 rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer hover:opacity-90 disabled:opacity-60"
+                        style={{ backgroundColor: primaryBg, color: primaryFg }}
+                      >
+                        <Film className="w-3.5 h-3.5" />
+                        <span>
+                          {exportingVideo
+                            ? `Recording ${videoProgress}%...`
+                            : `Export ${videoResolution === '4k' ? '4K' : videoResolution} .${videoFormat}`}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Pro Reel Settings Strip */}
+                    <div className="flex items-center gap-2.5 flex-wrap pt-1">
+                      {/* Format */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10.5px] font-medium" style={{ color: muted }}>
+                          Format
+                        </span>
+                        <div
+                          className="inline-flex rounded-lg p-0.5 text-[10.5px] font-medium"
+                          style={{ backgroundColor: surface, border: `1px solid ${border}` }}
+                        >
+                          {(['mp4', 'webm'] as const).map((fmt) => (
+                            <button
+                              key={fmt}
+                              type="button"
+                              data-testid={`export-video-format-${fmt}`}
+                              onClick={() => setVideoFormat(fmt)}
+                              className="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                              style={pillStyle(videoFormat === fmt)}
+                            >
+                              {fmt === 'mp4' ? 'MP4' : 'WebM'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Resolution */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10.5px] font-medium" style={{ color: muted }}>
+                          Quality
+                        </span>
+                        <div
+                          className="inline-flex rounded-lg p-0.5 text-[10.5px] font-medium"
+                          style={{ backgroundColor: surface, border: `1px solid ${border}` }}
+                        >
+                          {(['720p', '1080p', '4k'] as const).map((res) => (
+                            <button
+                              key={res}
+                              type="button"
+                              data-testid={`export-video-res-${res}`}
+                              onClick={() => setVideoResolution(res)}
+                              className="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                              style={pillStyle(videoResolution === res)}
+                            >
+                              {res === '4k' ? '4K' : res}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* FPS */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10.5px] font-medium" style={{ color: muted }}>
+                          FPS
+                        </span>
+                        <div
+                          className="inline-flex rounded-lg p-0.5 text-[10.5px] font-medium"
+                          style={{ backgroundColor: surface, border: `1px solid ${border}` }}
+                        >
+                          {([60, 30] as const).map((f) => (
+                            <button
+                              key={f}
+                              type="button"
+                              data-testid={`export-video-fps-${f}`}
+                              onClick={() => setVideoFps(f)}
+                              className="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                              style={pillStyle(videoFps === f)}
+                            >
+                              {f}fps
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Loops */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10.5px] font-medium" style={{ color: muted }}>
+                          Loop
+                        </span>
+                        <div
+                          className="inline-flex rounded-lg p-0.5 text-[10.5px] font-medium"
+                          style={{ backgroundColor: surface, border: `1px solid ${border}` }}
+                        >
+                          {([1, 2] as const).map((l) => (
+                            <button
+                              key={l}
+                              type="button"
+                              data-testid={`export-video-loop-${l}`}
+                              onClick={() => setVideoLoops(l)}
+                              className="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                              style={pillStyle(videoLoops === l)}
+                            >
+                              {l}×
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Multi-Scene Scope */}
+                      {slideCount > 1 && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10.5px] font-medium" style={{ color: muted }}>
+                            Scope
+                          </span>
+                          <div
+                            className="inline-flex rounded-lg p-0.5 text-[10.5px] font-medium"
+                            style={{ backgroundColor: surface, border: `1px solid ${border}` }}
+                          >
+                            <button
+                              type="button"
+                              data-testid="export-video-scope-all"
+                              onClick={() => setVideoScope('all')}
+                              className="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                              style={pillStyle(videoScope === 'all')}
+                            >
+                              All {slideCount} Scenes
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="export-video-scope-active"
+                              onClick={() => setVideoScope('active')}
+                              className="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                              style={pillStyle(videoScope === 'active')}
+                            >
+                              Active Scene
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Live recording progress bar */}
+                    {exportingVideo && (
+                      <div
+                        className="h-1.5 w-full rounded-full overflow-hidden"
+                        style={{ backgroundColor: surface }}
+                      >
+                        <div
+                          className="h-full transition-all duration-150 rounded-full"
+                          style={{
+                            width: `${Math.max(4, videoProgress)}%`,
+                            backgroundColor: snapshot.brandAccentHex || primaryBg,
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    {videoError && <p className="text-[11px] text-red-500">{videoError}</p>}
+                    {videoNotice && !videoError && (
+                      <p className="text-[11px]" style={{ color: muted }}>
+                        {videoNotice}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Static, Presentation & Print Exports (Balanced 2×2 Grid) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* PowerPoint (.pptx) */}
                 <div
                   className="p-3.5 rounded-xl flex flex-col justify-between"
@@ -327,8 +567,12 @@ export function ExportModal({
                     data-testid="btn-download-pptx"
                     disabled={exportingPptx}
                     onClick={() => void handleDownloadPptx()}
-                    className="mt-3 w-full h-8 px-3 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 disabled:opacity-50"
-                    style={{ backgroundColor: primaryBg, color: primaryFg }}
+                    className="mt-3 w-full h-8 px-3 rounded-lg text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 disabled:opacity-50"
+                    style={{
+                      backgroundColor: surface,
+                      color: fg,
+                      border: `1px solid ${border}`,
+                    }}
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>
@@ -337,50 +581,6 @@ export function ExportModal({
                         : slideCount > 1
                           ? `Export ${slideCount} Slides`
                           : 'Download .pptx'}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Motion Video (.webm) — Wave 4 #10 */}
-                <div
-                  className="p-3.5 rounded-xl flex flex-col justify-between"
-                  style={{ backgroundColor: well, border: `1px solid ${border}` }}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-[12.5px] font-semibold">
-                        <Film className="w-3.5 h-3.5" />
-                        <span>Motion Video</span>
-                      </div>
-                      <span
-                        className="px-1.5 py-0.5 rounded-full text-[9.5px] font-mono font-semibold"
-                        style={{ backgroundColor: surface, color: muted }}
-                      >
-                        60fps .webm
-                      </span>
-                    </div>
-                    <p className="text-[11px] mt-1 leading-relaxed" style={{ color: muted }}>
-                      {slideCount > 1
-                        ? `Looping ${slideCount}-slide animated reel for LinkedIn, X & launches.`
-                        : 'Silky staggered entrance loop ready for LinkedIn, X & Product Hunt.'}
-                    </p>
-                    {videoError && <p className="text-[11px] text-red-500 mt-1">{videoError}</p>}
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="btn-download-video"
-                    disabled={exportingVideo}
-                    onClick={() => void handleDownloadVideo()}
-                    className="mt-3 w-full h-8 px-3 rounded-lg text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                    style={{
-                      backgroundColor: surface,
-                      color: fg,
-                      border: `1px solid ${border}`,
-                    }}
-                  >
-                    <Film className="w-3.5 h-3.5" />
-                    <span>
-                      {exportingVideo ? `Recording ${videoProgress}%...` : 'Record .webm Loop'}
                     </span>
                   </button>
                 </div>
@@ -474,7 +674,7 @@ export function ExportModal({
 
                 {/* Multi-Page Print / PDF Deck */}
                 <div
-                  className="p-3.5 rounded-xl flex flex-col justify-between sm:col-span-2"
+                  className="p-3.5 rounded-xl flex flex-col justify-between"
                   style={{ backgroundColor: well, border: `1px solid ${border}` }}
                 >
                   <div>
@@ -483,14 +683,14 @@ export function ExportModal({
                       <span>{slideCount > 1 ? `Multi-Slide PDF (${slideCount} Pages)` : 'Print-Ready Vector PDF'}</span>
                     </div>
                     <p className="text-[11px] mt-1 leading-relaxed" style={{ color: muted }}>
-                      Opens an exact-sized vector print sheet ready for Save as PDF — ideal for LinkedIn document carousels &amp; executive handouts.
+                      Exact-sized vector print sheet ready for Save as PDF or LinkedIn document carousels.
                     </p>
                   </div>
                   <button
                     type="button"
                     data-testid="btn-download-pdf"
                     onClick={handleDownloadPdfDeck}
-                    className="mt-3 w-full sm:w-auto self-start h-8 px-3.5 rounded-lg text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="mt-3 w-full h-8 px-3 rounded-lg text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                     style={{
                       backgroundColor: surface,
                       color: fg,

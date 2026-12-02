@@ -108,6 +108,7 @@ export function StudioInspector({
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const cardPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const cardVideoInputRef = useRef<HTMLInputElement | null>(null);
   const [extractingLogo, setExtractingLogo] = useState(false);
   const [activeTab, setActiveTab] = useState<InspectorTab>('canvas');
 
@@ -184,6 +185,15 @@ export function StudioInspector({
     );
   };
 
+  const handleCardVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !selectedCard || !file.type.startsWith('video/')) return;
+    const objectUrl = URL.createObjectURL(file);
+    host.setCardVideo(selectedCard.id, objectUrl, file.name, true);
+    onToast(`Added looping video clip "${file.name}" to card.`);
+  };
+
   if (dockMode === 'hidden') return null;
 
   const isFloating = dockMode === 'floating';
@@ -227,6 +237,13 @@ export function StudioInspector({
         multiple
         className="hidden"
         onChange={(e) => void handleCardPhotoUpload(e)}
+      />
+      <input
+        ref={cardVideoInputRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={handleCardVideoUpload}
       />
 
       {/* Calm 3-Tab Mode Switcher (Canvas | Card | Motion) + Float/Dock button */}
@@ -1499,29 +1516,140 @@ export function StudioInspector({
                         type="button"
                         data-testid="btn-card-add-photos"
                         onClick={() => cardPhotoInputRef.current?.click()}
-                        className="flex-1 py-2 rounded-lg text-[11.5px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 py-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                         style={{ backgroundColor: well, color: fg }}
                       >
                         <ImagePlus className="w-3.5 h-3.5" />
                         <span>
-                          {cardImages.length > 0
-                            ? `Add Photo (${cardImages.length} in card)`
-                            : 'Add Photos (or Ctrl+V)'}
+                          {cardImages.length > 0 ? `Photos (${cardImages.length})` : 'Add Photos'}
                         </span>
                       </button>
-                      {cardImages.length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="btn-card-add-video"
+                        onClick={() => cardVideoInputRef.current?.click()}
+                        title="Drop or upload a looping .mp4 / .webm clip into this card"
+                        className="flex-1 py-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                        style={{
+                          backgroundColor: selectedCard.videoUrl ? activeBg : well,
+                          color: selectedCard.videoUrl ? activeFg : fg,
+                        }}
+                      >
+                        <Film className="w-3.5 h-3.5" />
+                        <span>{selectedCard.videoUrl ? 'Replace Clip' : 'Add Video'}</span>
+                      </button>
+                      {(cardImages.length > 0 || selectedCard.videoUrl) && (
                         <button
                           type="button"
                           data-testid="btn-card-clear-photos"
-                          onClick={() => host.clearCardImage(selectedCard.id)}
+                          onClick={() => {
+                            if (selectedCard.videoUrl) host.clearCardVideo(selectedCard.id);
+                            if (cardImages.length > 0) host.clearCardImage(selectedCard.id);
+                          }}
                           className="p-2 rounded-lg cursor-pointer text-red-500"
                           style={{ backgroundColor: well }}
-                          title="Clear all photos"
+                          title="Clear card media"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
+
+                    {/* Active Video Clip Pill */}
+                    {selectedCard.videoUrl && (
+                      <div
+                        data-testid="card-video-badge"
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px]"
+                        style={{ backgroundColor: well, border: `1px solid ${border}` }}
+                      >
+                        <span className="truncate font-medium">
+                          {selectedCard.videoName || 'Looping video clip'}
+                        </span>
+                        <span
+                          className="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold shrink-0"
+                          style={{ backgroundColor: bg, color: muted }}
+                        >
+                          Looping
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Smart Media Framing (Fill | Fit + 3x3 Focal Point Pin) for Photos, Slideshows & Videos */}
+                    {(cardImages.length > 0 || selectedCard.videoUrl) && (
+                      <div
+                        data-testid="card-media-framing"
+                        className="p-2 rounded-lg space-y-2"
+                        style={{ backgroundColor: well }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10.5px] font-semibold" style={{ color: muted }}>
+                            Media Framing
+                          </span>
+                          <div className="inline-flex rounded-md p-0.5" style={{ backgroundColor: bg }}>
+                            {(['cover', 'contain'] as const).map((fit) => {
+                              const active = (selectedCard.mediaFit ?? 'cover') === fit;
+                              return (
+                                <button
+                                  key={fit}
+                                  type="button"
+                                  data-testid={`media-fit-${fit}`}
+                                  onClick={() =>
+                                    host.setCardMediaFraming(selectedCard.id, { mediaFit: fit })
+                                  }
+                                  className="px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer"
+                                  style={{
+                                    backgroundColor: active ? activeBg : 'transparent',
+                                    color: active ? activeFg : muted,
+                                  }}
+                                >
+                                  {fit === 'cover' ? 'Fill' : 'Fit'}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px]" style={{ color: muted }}>
+                            Focal Anchor ({selectedCard.mediaFocalX ?? 50}%, {selectedCard.mediaFocalY ?? 50}%)
+                          </span>
+                          <div className="grid grid-cols-3 gap-0.5 p-1 rounded-md" style={{ backgroundColor: bg }}>
+                            {[0, 50, 100].map((fy) =>
+                              [0, 50, 100].map((fx) => {
+                                const isPin =
+                                  (selectedCard.mediaFocalX ?? 50) === fx &&
+                                  (selectedCard.mediaFocalY ?? 50) === fy;
+                                return (
+                                  <button
+                                    key={`${fx}-${fy}`}
+                                    type="button"
+                                    data-testid={`media-focal-${fx}-${fy}`}
+                                    title={`Pin focal point (${fx}%, ${fy}%)`}
+                                    onClick={() =>
+                                      host.setCardMediaFraming(selectedCard.id, {
+                                        mediaFocalX: fx,
+                                        mediaFocalY: fy,
+                                      })
+                                    }
+                                    className="w-3.5 h-3.5 rounded-[3px] flex items-center justify-center cursor-pointer transition-colors"
+                                    style={{
+                                      backgroundColor: isPin ? activeBg : well,
+                                    }}
+                                  >
+                                    <span
+                                      className="w-1 h-1 rounded-full"
+                                      style={{
+                                        backgroundColor: isPin ? activeFg : muted,
+                                      }}
+                                    />
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Thumbnail Strip with Reorder & Remove */}
                     {cardImages.length > 0 && (
