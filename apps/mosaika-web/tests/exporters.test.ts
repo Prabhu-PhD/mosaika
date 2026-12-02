@@ -23,6 +23,12 @@ import { parseNotesToBentoPlan, SAMPLE_NOTE_PROMPTS } from '../src/notesToBento.
 import { computeArtboardContentRect } from '../src/presets.js';
 import { STUDIO_SHOWCASES } from '../src/showcases.js';
 import { STUDIO_SHOWREELS } from '../src/showreels.js';
+import { STAGE_MOTION_TEMPLATES } from '../src/stageTemplates.js';
+import {
+  computeSmartSnapRect,
+  evaluateCardAtTime,
+  evaluateStageEasing,
+} from '../src/stageTimeline.js';
 import { WebStudioHost } from '../src/studioHost.js';
 import {
   computeCardMotionState,
@@ -1019,5 +1025,93 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     expect(containBottom.dw).toBe(400);
     expect(containBottom.dh).toBe(200);
     expect(containBottom.dy).toBe(200);
+  });
+
+  it('supports Single-Stage Motion Mode: off-stage cards, linear/eased property keyframes, outer-margin smart snapping, Snap to Bento, and Stage Templates', () => {
+    // 1. Easing curves start cleanly at 0 and end at 1
+    for (const easing of ['linear', 'ease-in', 'ease-out', 'ease-in-out', 'spring'] as const) {
+      expect(evaluateStageEasing(easing, 0)).toBe(0);
+      expect(evaluateStageEasing(easing, 1)).toBe(1);
+    }
+    expect(evaluateStageEasing('linear', 0.5)).toBeCloseTo(0.5, 4);
+    expect(evaluateStageEasing('ease-in', 0.5)).toBeLessThan(0.5);
+    expect(evaluateStageEasing('ease-out', 0.5)).toBeGreaterThan(0.5);
+
+    // 2. Smart outer-margin snapping maintains outer border cleanly while leaving inner space free
+    const snappedToOuterMargin = computeSmartSnapRect(
+      { left: 38, top: 26, width: 400, height: 300 },
+      [],
+      1440,
+      900,
+      32,
+      16,
+      true,
+      'move',
+      12
+    );
+    expect(snappedToOuterMargin.rect.left).toBe(32);
+    expect(snappedToOuterMargin.rect.top).toBe(32);
+    expect(snappedToOuterMargin.guides.some((g) => g.kind === 'margin')).toBe(true);
+
+    // When Snap to Grid is unchecked, exact free coordinates are preserved
+    const unsnapped = computeSmartSnapRect(
+      { left: 38, top: 26, width: 400, height: 300 },
+      [],
+      1440,
+      900,
+      32,
+      16,
+      false,
+      'move',
+      12
+    );
+    expect(unsnapped.rect.left).toBe(38);
+    expect(unsnapped.rect.top).toBe(26);
+    expect(unsnapped.guides).toHaveLength(0);
+
+    // 3. Host Stage Mode: add off-stage card, animate onto stage via keyframe, preserve across theme toggle
+    const host = new WebStudioHost({ startBlank: true });
+    expect(host.getSnapshot().studioMode).toBe('stage');
+    expect(host.getSnapshot().snapToGrid).toBe(true);
+    expect(host.getSnapshot().snapToBento).toBe(false);
+
+    const offCard = host.addFreeCard('left');
+    expect(offCard.rect.left).toBeLessThan(0);
+    const pose0 = evaluateCardAtTime(offCard, 0, 1440, 900);
+    expect(pose0.isOnStage).toBe(false);
+
+    // Move playhead to 1.2s and drag card onto stage -> auto-keyframes smoothly
+    host.setStageTime(1.2);
+    host.updateCardFreeTransform(
+      offCard.id,
+      { left: 32, top: 32, width: 520, height: 400 },
+      { easing: 'ease-out', recordUndo: true }
+    );
+    const updatedCard = host.getSnapshot().cards.find((c) => c.id === offCard.id)!;
+    expect(updatedCard.keyframes?.length).toBe(2);
+
+    const midPose = evaluateCardAtTime(updatedCard, 0.6, 1440, 900);
+    expect(midPose.x).toBeGreaterThan(pose0.x);
+    expect(midPose.x).toBeLessThan(32);
+
+    const landPose = evaluateCardAtTime(updatedCard, 1.2, 1440, 900);
+    expect(landPose.isOnStage).toBe(true);
+    expect(landPose.x).toBe(32);
+
+    // 4. All 3 Single-Stage Motion Templates (including Full-Bleed Marquee) load cleanly onto 1 Artboard
+    expect(STAGE_MOTION_TEMPLATES).toHaveLength(3);
+    for (const tpl of STAGE_MOTION_TEMPLATES) {
+      const res = host.applyStageTemplate(tpl);
+      expect(res.isDark).toBe(tpl.isDark);
+      const snap = host.getSnapshot();
+      expect(snap.studioMode).toBe('stage');
+      expect(snap.slides).toHaveLength(1);
+      expect(snap.cards.length).toBe(tpl.cards.length);
+      expect(snap.cards.every((c) => (c.keyframes?.length ?? 0) >= 2)).toBe(true);
+    }
+
+    // 5. Switching to Boards mode preserves multi-artboard capability cleanly
+    host.setStudioMode('boards');
+    expect(host.getSnapshot().studioMode).toBe('boards');
   });
 });

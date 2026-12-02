@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { MosaikaLogo } from '@bento/ui';
 import {
   Check,
+  Clapperboard,
   Download,
   GitBranch,
+  LayoutGrid,
   Link2,
   Moon,
   PanelLeft,
@@ -20,10 +22,12 @@ import { ArtboardsPanel } from './components/ArtboardsPanel.js';
 import { DirectorTimeline } from './components/DirectorTimeline.js';
 import { ExportModal } from './components/ExportModal.js';
 import { FloatingDock } from './components/FloatingDock.js';
+import { MotionStageCanvas } from './components/MotionStageCanvas.js';
 import { PresentOverlay } from './components/PresentOverlay.js';
 import { RemixModal, type TemplatesModalTab } from './components/RemixModal.js';
 import { SpatialWhiteboard } from './components/SpatialWhiteboard.js';
 import { SplashScreen } from './components/SplashScreen.js';
+import { StageKeyframeTimeline } from './components/StageKeyframeTimeline.js';
 import { StudioInspector, type InspectorDockMode } from './components/StudioInspector.js';
 import { decodeSharePayload, encodeSharePayload } from './exporters.js';
 import { CANVAS_PRESETS } from './presets.js';
@@ -53,6 +57,9 @@ export function App() {
   const [lastVisibleInspectorMode, setLastVisibleInspectorMode] = useState<'docked' | 'floating'>('docked');
   const [connectMode, setConnectMode] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
+  const [stageTimelineCollapsed, setStageTimelineCollapsed] = useState(false);
+  const [liveStageTimeSec, setLiveStageTimeSec] = useState(snapshot.stageTimeSec);
+  const stageTimeRef = useRef(snapshot.stageTimeSec);
   const [playheadSec, setPlayheadSec] = useState(0);
   const [scrubElapsedSec, setScrubElapsedSec] = useState<number | null>(null);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -92,6 +99,47 @@ export function App() {
     setWidthInput(String(snapshot.canvasWidth));
     setHeightInput(String(snapshot.canvasHeight));
   }, [snapshot.canvasWidth, snapshot.canvasHeight]);
+
+  // Keep live Stage playhead synced with host when scrubbing/jumping
+  useEffect(() => {
+    stageTimeRef.current = snapshot.stageTimeSec;
+    setLiveStageTimeSec(snapshot.stageTimeSec);
+  }, [snapshot.stageTimeSec]);
+
+  // Smooth 60fps Stage playback clock
+  useEffect(() => {
+    if (snapshot.studioMode !== 'stage' || !snapshot.stagePlaying) return;
+    let rafId = 0;
+    let lastMs = performance.now();
+    const duration = Math.max(2, snapshot.stageDurationSec);
+
+    const tick = (nowMs: number) => {
+      const dt = Math.min(0.1, (nowMs - lastMs) / 1000);
+      lastMs = nowMs;
+      let next = stageTimeRef.current + dt;
+      if (next >= duration) {
+        if (snapshot.stageLoop) {
+          next = next % duration;
+        } else {
+          next = duration;
+          stageTimeRef.current = next;
+          setLiveStageTimeSec(next);
+          host.setStageTime(next);
+          host.setStagePlaying(false);
+          return;
+        }
+      }
+      stageTimeRef.current = next;
+      setLiveStageTimeSec(next);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      host.setStageTime(stageTimeRef.current);
+    };
+  }, [host, snapshot.stageDurationSec, snapshot.stageLoop, snapshot.stagePlaying, snapshot.studioMode]);
 
   // Auto-open Bottom Director Timeline whenever Motion playback or Beat editing starts
   useEffect(() => {
@@ -136,7 +184,9 @@ export function App() {
         setShowGridOverlay((prev) => !prev);
       } else if (e.code === 'Space' && !exportOpen && !templatesOpen && !presentOpen) {
         e.preventDefault();
-        if (timelineOpen) {
+        if (snapshot.studioMode === 'stage') {
+          host.setStagePlaying(!snapshot.stagePlaying);
+        } else if (timelineOpen) {
           setScrubElapsedSec(null);
           host.toggleMotionPlaying();
         } else {
@@ -146,7 +196,16 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [connectMode, exportOpen, host, presentOpen, templatesOpen, timelineOpen]);
+  }, [
+    connectMode,
+    exportOpen,
+    host,
+    presentOpen,
+    snapshot.stagePlaying,
+    snapshot.studioMode,
+    templatesOpen,
+    timelineOpen,
+  ]);
 
   // Global Ctrl+V Clipboard Image Paste into selected card (#17)
   useEffect(() => {
@@ -232,8 +291,8 @@ export function App() {
           borderBottom: `1px solid ${border}`,
         }}
       >
-        {/* Left: Brand + Artboards Panel Toggle + Templates */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Left: Brand + Primary Mode Switcher (Stage | Boards) + Contextual Actions */}
+        <div className="flex items-center gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <span
               className="w-7 h-7 rounded-lg flex items-center justify-center"
@@ -247,26 +306,63 @@ export function App() {
             <span className="text-[14px] font-semibold tracking-tight">Mosaika</span>
           </div>
 
-          <button
-            type="button"
-            data-testid="topbar-btn-artboards"
-            onClick={() => setArtboardsOpen((v) => !v)}
-            title={artboardsOpen ? 'Hide Artboards panel' : 'Show Artboards panel'}
-            className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            style={{
-              backgroundColor: artboardsOpen ? (isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)') : well,
-              color: fg,
-            }}
+          {/* Primary Studio Mode Switch: Motion Stage (1 Artboard + Keyframes) vs Multi-Artboard Boards */}
+          <div
+            data-testid="studio-mode-switcher"
+            className="inline-flex items-center rounded-lg p-0.5 text-[11.5px] font-medium"
+            style={{ backgroundColor: well, border: `1px solid ${border}` }}
           >
-            <PanelLeft className="w-3.5 h-3.5" style={{ color: muted }} />
-            <span className="hidden sm:inline">Boards</span>
-            <span className="font-mono text-[10.5px] opacity-65">{snapshot.slides.length}</span>
-          </button>
+            <button
+              type="button"
+              data-testid="mode-btn-stage"
+              onClick={() => host.setStudioMode('stage')}
+              className="h-7 px-2.5 rounded-md inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={{
+                backgroundColor:
+                  snapshot.studioMode === 'stage'
+                    ? isDark
+                      ? '#272935'
+                      : '#FFFFFF'
+                    : 'transparent',
+                color: snapshot.studioMode === 'stage' ? fg : muted,
+                boxShadow:
+                  snapshot.studioMode === 'stage' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+              }}
+              title="Motion Stage: 1 Artboard + off-stage cards + multi-track keyframe timeline"
+            >
+              <Clapperboard className="w-3.5 h-3.5" />
+              <span>Stage</span>
+            </button>
+            <button
+              type="button"
+              data-testid="mode-btn-boards"
+              onClick={() => host.setStudioMode('boards')}
+              className="h-7 px-2.5 rounded-md inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              style={{
+                backgroundColor:
+                  snapshot.studioMode === 'boards'
+                    ? isDark
+                      ? '#272935'
+                      : '#FFFFFF'
+                    : 'transparent',
+                color: snapshot.studioMode === 'boards' ? fg : muted,
+                boxShadow:
+                  snapshot.studioMode === 'boards' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+              }}
+              title="Multi-Artboard Whiteboard: connected boards, sticky notes & slide decks"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Boards</span>
+              <span className="font-mono text-[10px] opacity-65">{snapshot.slides.length}</span>
+            </button>
+          </div>
 
           <button
             type="button"
             data-testid="topbar-btn-templates"
-            onClick={() => openTemplates('showcases')}
+            onClick={() =>
+              openTemplates(snapshot.studioMode === 'stage' ? 'showreels' : 'showcases')
+            }
             className="h-8 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             style={{ backgroundColor: well, color: fg }}
           >
@@ -274,40 +370,66 @@ export function App() {
             <span>Templates</span>
           </button>
 
-          <button
-            type="button"
-            data-testid="topbar-btn-sticky"
-            onClick={() => {
-              host.addStickyNote();
-              setFitAllSignal((s) => s + 1);
-              showToast('Added sticky note · Drag it onto any Artboard to turn it into a card.');
-            }}
-            title="Drop a freeform sticky note on the whiteboard"
-            className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            style={{ backgroundColor: well, color: fg }}
-          >
-            <StickyNote className="w-3.5 h-3.5 text-amber-500" />
-            <span className="hidden md:inline">Sticky</span>
-          </button>
+          {snapshot.studioMode === 'boards' && (
+            <>
+              <button
+                type="button"
+                data-testid="topbar-btn-artboards"
+                onClick={() => setArtboardsOpen((v) => !v)}
+                title={artboardsOpen ? 'Hide Artboards panel' : 'Show Artboards panel'}
+                className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: artboardsOpen
+                    ? isDark
+                      ? 'rgba(255,255,255,0.12)'
+                      : 'rgba(15,23,42,0.08)'
+                    : well,
+                  color: fg,
+                }}
+              >
+                <PanelLeft className="w-3.5 h-3.5" style={{ color: muted }} />
+                <span className="hidden lg:inline">Panel</span>
+              </button>
 
-          <button
-            type="button"
-            data-testid="topbar-btn-connect"
-            onClick={() => {
-              const next = !connectMode;
-              setConnectMode(next);
-              if (next) setFitAllSignal((s) => s + 1);
-            }}
-            title="Highlight board edge ports to drag and connect flows"
-            className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            style={{
-              backgroundColor: connectMode ? '#0EA5E9' : well,
-              color: connectMode ? '#FFFFFF' : fg,
-            }}
-          >
-            <GitBranch className="w-3.5 h-3.5" style={{ color: connectMode ? '#FFFFFF' : '#0EA5E9' }} />
-            <span className="hidden md:inline">Connect</span>
-          </button>
+              <button
+                type="button"
+                data-testid="topbar-btn-sticky"
+                onClick={() => {
+                  host.addStickyNote();
+                  setFitAllSignal((s) => s + 1);
+                  showToast('Added sticky note · Drag it onto any Artboard to turn it into a card.');
+                }}
+                title="Drop a freeform sticky note on the whiteboard"
+                className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                style={{ backgroundColor: well, color: fg }}
+              >
+                <StickyNote className="w-3.5 h-3.5 text-amber-500" />
+                <span className="hidden md:inline">Sticky</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="topbar-btn-connect"
+                onClick={() => {
+                  const next = !connectMode;
+                  setConnectMode(next);
+                  if (next) setFitAllSignal((s) => s + 1);
+                }}
+                title="Highlight board edge ports to drag and connect flows"
+                className="h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: connectMode ? '#0EA5E9' : well,
+                  color: connectMode ? '#FFFFFF' : fg,
+                }}
+              >
+                <GitBranch
+                  className="w-3.5 h-3.5"
+                  style={{ color: connectMode ? '#FFFFFF' : '#0EA5E9' }}
+                />
+                <span className="hidden md:inline">Connect</span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* Center: Format Preset Pill + Compact W × H */}
@@ -487,71 +609,112 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Workbench: Collapsible Left Artboards Panel + Spacious Stage + Contextual Inspector */}
+      {/* Main Workbench: Stage Mode (Single Artboard + Pasteboard) OR Boards Mode (Multi-Artboard Whiteboard) */}
       <main className="relative flex-1 min-h-0 flex overflow-hidden">
-        <ArtboardsPanel
-          open={artboardsOpen}
-          host={host}
-          snapshot={snapshot}
-          isDarkTheme={isDark}
-          onFocusBoard={() => setFocusSignal((s) => s + 1)}
-          onToast={showToast}
-        />
-
-        <SpatialWhiteboard
-          host={host}
-          snapshot={snapshot}
-          isDarkTheme={isDark}
-          showGridOverlay={showGridOverlay}
-          previewMode={previewMode}
-          focusSignal={focusSignal}
-          fitAllSignal={fitAllSignal}
-          rightOffsetPx={inspectorMode === 'floating' ? 320 : 16}
-          connectMode={connectMode}
-          onExitConnectMode={() => setConnectMode(false)}
-          scrubElapsedSec={scrubElapsedSec}
-          onPlayheadTick={(sec) => setPlayheadSec(sec)}
-          onSelectCards={(ids) => host.selectCards(ids)}
-          onUpdateCardText={(cardId, text) => host.updateCardText(cardId, text)}
-          onSetCardImage={(cardId, dataUrl) => host.setCardImageDataUrl(cardId, dataUrl, true)}
-          onAddCardImages={(cardId, urls) => {
-            host.addCardImages(cardId, urls, true);
-            showToast(urls.length > 1 ? `Added ${urls.length} photos as a live slideshow.` : 'Added photo to card.');
-          }}
-          onSetCardVideo={(cardId, videoUrl, fileName) => {
-            host.setCardVideo(cardId, videoUrl, fileName, true);
-            showToast(`Added looping video clip "${fileName || 'clip'}" to card.`);
-          }}
-          onSwapCardContents={(src, dst) => {
-            host.swapCardContents(src, dst);
-            showToast('Swapped tile contents.');
-          }}
-          onDeleteCard={(cardId) => host.deleteCardAndReflow(cardId)}
-          onResizeSplit={(nodeId, ratio, snap, commit) =>
-            host.resizeActiveSplit(nodeId, ratio, snap, commit)
-          }
-          onAddCard={() => {
-            host.addCard();
-          }}
-          onOpenTemplates={(tab) => openTemplates(tab)}
-          onExportArtboard={() => setExportOpen(true)}
-          onToast={showToast}
-        >
-          <FloatingDock
-            host={host}
+        {snapshot.studioMode === 'stage' ? (
+          <MotionStageCanvas
             snapshot={snapshot}
             isDarkTheme={isDark}
-            showGridOverlay={showGridOverlay}
-            previewMode={previewMode}
-            timelineOpen={timelineOpen}
-            onToggleTimeline={() => setTimelineOpen((v) => !v)}
-            onToggleGrid={() => setShowGridOverlay((v) => !v)}
-            onSetPreviewMode={(mode) => setPreviewMode(mode)}
-            onAddCard={() => {
-              host.addCard();
+            liveTimeSec={liveStageTimeSec}
+            fitSignal={fitAllSignal}
+            onSelectCards={(ids) => host.selectCards(ids)}
+            onUpdateCardText={(cardId, text) => host.updateCardText(cardId, text)}
+            onAddCardImages={(cardId, urls) => {
+              host.addCardImages(cardId, urls, true);
+              showToast(
+                urls.length > 1 ? `Added ${urls.length} photos as a live slideshow.` : 'Added photo to card.'
+              );
             }}
+            onSetCardVideo={(cardId, videoUrl, fileName) => {
+              host.setCardVideo(cardId, videoUrl, fileName, true);
+              showToast(`Added looping video clip "${fileName || 'clip'}" to card.`);
+            }}
+            onTransformCard={(cardId, rect, recordUndo) => {
+              host.updateCardFreeTransform(cardId, rect, { recordUndo });
+            }}
+            onAddFreeCard={(placement) => {
+              host.addFreeCard(placement);
+              showToast(
+                placement === 'center'
+                  ? 'Added card onto stage.'
+                  : `Added off-stage card (${placement}). Scrub timeline & drag onto stage to animate!`
+              );
+            }}
+            onLoadStageTemplate={(tpl) => {
+              const { isDark: nextDark } = host.applyStageTemplate(tpl);
+              setTheme(nextDark ? 'dark' : 'light');
+              setFitAllSignal((s) => s + 1);
+              showToast(`Loaded "${tpl.name}" (${tpl.cards.length} keyframed cards).`);
+            }}
+            onToggleClipPreview={() => host.setStageClipPreview(!snapshot.stageClipPreview)}
           />
-        </SpatialWhiteboard>
+        ) : (
+          <>
+            <ArtboardsPanel
+              open={artboardsOpen}
+              host={host}
+              snapshot={snapshot}
+              isDarkTheme={isDark}
+              onFocusBoard={() => setFocusSignal((s) => s + 1)}
+              onToast={showToast}
+            />
+
+            <SpatialWhiteboard
+              host={host}
+              snapshot={snapshot}
+              isDarkTheme={isDark}
+              showGridOverlay={showGridOverlay}
+              previewMode={previewMode}
+              focusSignal={focusSignal}
+              fitAllSignal={fitAllSignal}
+              rightOffsetPx={inspectorMode === 'floating' ? 320 : 16}
+              connectMode={connectMode}
+              onExitConnectMode={() => setConnectMode(false)}
+              scrubElapsedSec={scrubElapsedSec}
+              onPlayheadTick={(sec) => setPlayheadSec(sec)}
+              onSelectCards={(ids) => host.selectCards(ids)}
+              onUpdateCardText={(cardId, text) => host.updateCardText(cardId, text)}
+              onSetCardImage={(cardId, dataUrl) => host.setCardImageDataUrl(cardId, dataUrl, true)}
+              onAddCardImages={(cardId, urls) => {
+                host.addCardImages(cardId, urls, true);
+                showToast(urls.length > 1 ? `Added ${urls.length} photos as a live slideshow.` : 'Added photo to card.');
+              }}
+              onSetCardVideo={(cardId, videoUrl, fileName) => {
+                host.setCardVideo(cardId, videoUrl, fileName, true);
+                showToast(`Added looping video clip "${fileName || 'clip'}" to card.`);
+              }}
+              onSwapCardContents={(src, dst) => {
+                host.swapCardContents(src, dst);
+                showToast('Swapped tile contents.');
+              }}
+              onDeleteCard={(cardId) => host.deleteCardAndReflow(cardId)}
+              onResizeSplit={(nodeId, ratio, snap, commit) =>
+                host.resizeActiveSplit(nodeId, ratio, snap, commit)
+              }
+              onAddCard={() => {
+                host.addCard();
+              }}
+              onOpenTemplates={(tab) => openTemplates(tab)}
+              onExportArtboard={() => setExportOpen(true)}
+              onToast={showToast}
+            >
+              <FloatingDock
+                host={host}
+                snapshot={snapshot}
+                isDarkTheme={isDark}
+                showGridOverlay={showGridOverlay}
+                previewMode={previewMode}
+                timelineOpen={timelineOpen}
+                onToggleTimeline={() => setTimelineOpen((v) => !v)}
+                onToggleGrid={() => setShowGridOverlay((v) => !v)}
+                onSetPreviewMode={(mode) => setPreviewMode(mode)}
+                onAddCard={() => {
+                  host.addCard();
+                }}
+              />
+            </SpatialWhiteboard>
+          </>
+        )}
 
         <StudioInspector
           host={host}
@@ -632,24 +795,57 @@ export function App() {
         )}
       </main>
 
-      <DirectorTimeline
-        open={timelineOpen && snapshot.cards.length > 0}
-        host={host}
-        snapshot={snapshot}
-        isDarkTheme={isDark}
-        playheadSec={scrubElapsedSec ?? playheadSec}
-        onScrubSec={(sec) => {
-          setScrubElapsedSec(sec);
-          if (sec !== null) setPlayheadSec(sec);
-        }}
-        onClose={() => {
-          setTimelineOpen(false);
-          setScrubElapsedSec(null);
-          if (snapshot.editingBeatId) host.selectMotionBeat(null);
-        }}
-        onOpenExportVideo={() => setExportOpen(true)}
-        onToast={showToast}
-      />
+      {snapshot.studioMode === 'stage' ? (
+        <StageKeyframeTimeline
+          snapshot={snapshot}
+          isDarkTheme={isDark}
+          liveTimeSec={liveStageTimeSec}
+          collapsed={stageTimelineCollapsed}
+          onToggleCollapsed={() => setStageTimelineCollapsed((v) => !v)}
+          onSetPlaying={(playing) => host.setStagePlaying(playing)}
+          onScrubTime={(t) => {
+            stageTimeRef.current = t;
+            setLiveStageTimeSec(t);
+            host.setStageTime(t);
+          }}
+          onSetDuration={(sec) => host.setStageDuration(sec)}
+          onSelectCard={(cardId) => host.selectCards([cardId])}
+          onAddKeyframe={(cardId) => {
+            host.upsertCardKeyframeAtCurrentTime(cardId);
+            showToast(`Recorded keyframe at ${liveStageTimeSec.toFixed(2)}s.`);
+          }}
+          onMoveKeyframe={(cardId, kfId, t) => host.moveCardKeyframeTime(cardId, kfId, t)}
+          onSetKeyframeEasing={(cardId, kfId, easing) =>
+            host.setCardKeyframeEasing(cardId, kfId, easing)
+          }
+          onDeleteKeyframe={(cardId, kfId) => host.deleteCardKeyframe(cardId, kfId)}
+          onSnapToBento={(shuffle) => {
+            host.snapOnStageCardsToBento(shuffle);
+            showToast('Snapped on-stage cards into a clean Bento layout.');
+          }}
+          onSetSnapOptions={(patch) => host.setSnapOptions(patch)}
+          onOpenExport={() => setExportOpen(true)}
+        />
+      ) : (
+        <DirectorTimeline
+          open={timelineOpen && snapshot.cards.length > 0}
+          host={host}
+          snapshot={snapshot}
+          isDarkTheme={isDark}
+          playheadSec={scrubElapsedSec ?? playheadSec}
+          onScrubSec={(sec) => {
+            setScrubElapsedSec(sec);
+            if (sec !== null) setPlayheadSec(sec);
+          }}
+          onClose={() => {
+            setTimelineOpen(false);
+            setScrubElapsedSec(null);
+            if (snapshot.editingBeatId) host.selectMotionBeat(null);
+          }}
+          onOpenExportVideo={() => setExportOpen(true)}
+          onToast={showToast}
+        />
+      )}
 
       <RemixModal
         open={templatesOpen}

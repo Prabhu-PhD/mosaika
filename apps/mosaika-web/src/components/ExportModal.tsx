@@ -142,7 +142,7 @@ export function ExportModal({
     setVideoNotice(null);
     try {
       const targetSnapshots =
-        slideCount > 1 && videoScope === 'all'
+        snapshot.studioMode === 'boards' && slideCount > 1 && videoScope === 'all'
           ? host.getFlowOrderedSlideSnapshots()
           : [snapshot];
       const result = await exportDeckToReel(targetSnapshots, {
@@ -343,7 +343,10 @@ export function ExportModal({
                   backgroundColor: active ? primaryBg : 'transparent',
                   color: active ? primaryFg : muted,
                 });
-                const selectedSceneCount = slideCount > 1 && videoScope === 'all' ? slideCount : 1;
+                const selectedSceneCount =
+                  snapshot.studioMode === 'boards' && slideCount > 1 && videoScope === 'all'
+                    ? slideCount
+                    : 1;
                 return (
                   <div
                     data-testid="export-pro-reel-card"
@@ -484,8 +487,8 @@ export function ExportModal({
                         </div>
                       </div>
 
-                      {/* Multi-Scene Scope */}
-                      {slideCount > 1 && (
+                      {/* Multi-Scene Scope (Boards mode only) */}
+                      {snapshot.studioMode === 'boards' && slideCount > 1 && (
                         <div className="flex items-center gap-1.5">
                           <span className="text-[10.5px] font-medium" style={{ color: muted }}>
                             Scope

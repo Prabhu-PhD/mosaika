@@ -1,5 +1,6 @@
 import { buildChoreographyBeats, evaluateMorphFrame, type MorphBeat } from './bentoMorph.js';
 import { exportToSvg } from './exporters.js';
+import { evaluateCardAtTime } from './stageTimeline.js';
 import type { StudioCard, StudioSnapshot } from './studioHost.js';
 
 export type VideoExportResolution = '720p' | '1080p' | '4k';
@@ -225,9 +226,11 @@ interface PreparedSlide {
   bgImg: HTMLImageElement;
   beatImages: HTMLImageElement[];
   beats: MorphBeat[];
+  isStageKeyframeSlide: boolean;
   isMorphSlide: boolean;
   durationSec: number;
   orderedCards: StudioCard[];
+  stageCardImages: Map<string, HTMLImageElement>;
   slideshowImages: Map<string, HTMLImageElement[]>;
   framedSingleImages: Map<string, HTMLImageElement>;
   videoClips: Map<string, HTMLVideoElement>;
@@ -377,9 +380,11 @@ function renderPreparedSlide(
     bgImg,
     beatImages,
     beats,
+    isStageKeyframeSlide,
     isMorphSlide,
     durationSec,
     orderedCards,
+    stageCardImages,
     slideshowImages,
     framedSingleImages,
     videoClips,
@@ -389,6 +394,115 @@ function renderPreparedSlide(
 
   ctx.clearRect(0, 0, outW, outH);
   ctx.drawImage(bgImg, 0, 0, outW, outH);
+
+  if (isStageKeyframeSlide) {
+    orderedCards.forEach((card) => {
+      const pose = evaluateCardAtTime(card, slideElapsed, snap.canvasWidth, snap.canvasHeight);
+      if (!pose.isOnStage || pose.opacity <= 0.01) return;
+
+      const dstW = Math.max(4, pose.width * sx);
+      const dstH = Math.max(4, pose.height * sy);
+      const cx = (pose.x + pose.width / 2) * sx;
+      const cy = (pose.y + pose.height / 2) * sy;
+      const radius = card.cornerAdjustment * Math.min(dstW, dstH);
+
+      ctx.save();
+      ctx.globalAlpha = pose.opacity;
+      ctx.translate(cx, cy);
+      if (pose.scale !== 1) ctx.scale(pose.scale, pose.scale);
+      if (pose.rotation !== 0) ctx.rotate((pose.rotation * Math.PI) / 180);
+      ctx.beginPath();
+      ctx.roundRect(-dstW / 2, -dstH / 2, dstW, dstH, radius);
+      ctx.clip();
+
+      const liveVideo = videoClips.get(card.id);
+      const slides = slideshowImages.get(card.id);
+      const framedSingle = framedSingleImages.get(card.id);
+      const cardImg = stageCardImages.get(card.id);
+
+      if (liveVideo && liveVideo.videoWidth > 0 && liveVideo.videoHeight > 0) {
+        drawFramedMedia(
+          ctx,
+          liveVideo,
+          liveVideo.videoWidth,
+          liveVideo.videoHeight,
+          -dstW / 2,
+          -dstH / 2,
+          dstW,
+          dstH,
+          card,
+          pose.opacity,
+          1
+        );
+        if (card.hasScrim !== false) {
+          drawScrimOverlay(ctx, -dstW / 2, -dstH / 2, dstW, dstH);
+        }
+        drawCardMediaOverlayText(ctx, card, -dstW / 2, -dstH / 2, dstW, dstH, pose.opacity);
+      } else if (slides && slides.length >= 2) {
+        const interval = Math.max(1.2, card.slideshowIntervalSec ?? 2.2);
+        const phase = (slideElapsed / interval) % slides.length;
+        const imgIdx = Math.floor(phase) % slides.length;
+        const nextIdx = (imgIdx + 1) % slides.length;
+        const frac = phase - Math.floor(phase);
+        const blend = frac > 0.72 ? (frac - 0.72) / 0.28 : 0;
+        drawFramedMedia(
+          ctx,
+          slides[imgIdx]!,
+          slides[imgIdx]!.width,
+          slides[imgIdx]!.height,
+          -dstW / 2,
+          -dstH / 2,
+          dstW,
+          dstH,
+          card,
+          pose.opacity,
+          1
+        );
+        if (blend > 0) {
+          drawFramedMedia(
+            ctx,
+            slides[nextIdx]!,
+            slides[nextIdx]!.width,
+            slides[nextIdx]!.height,
+            -dstW / 2,
+            -dstH / 2,
+            dstW,
+            dstH,
+            card,
+            pose.opacity * blend,
+            1
+          );
+        }
+        if (card.hasScrim !== false) {
+          drawScrimOverlay(ctx, -dstW / 2, -dstH / 2, dstW, dstH);
+        }
+        drawCardMediaOverlayText(ctx, card, -dstW / 2, -dstH / 2, dstW, dstH, pose.opacity);
+      } else if (framedSingle && framedSingle.width > 0 && framedSingle.height > 0) {
+        drawFramedMedia(
+          ctx,
+          framedSingle,
+          framedSingle.width,
+          framedSingle.height,
+          -dstW / 2,
+          -dstH / 2,
+          dstW,
+          dstH,
+          card,
+          pose.opacity,
+          1
+        );
+        if (card.hasScrim !== false) {
+          drawScrimOverlay(ctx, -dstW / 2, -dstH / 2, dstW, dstH);
+        }
+        drawCardMediaOverlayText(ctx, card, -dstW / 2, -dstH / 2, dstW, dstH, pose.opacity);
+      } else if (cardImg) {
+        ctx.drawImage(cardImg, -dstW / 2, -dstH / 2, dstW, dstH);
+      }
+
+      ctx.restore();
+    });
+    return;
+  }
 
   if (isMorphSlide) {
     const mf = evaluateMorphFrame(
@@ -727,35 +841,75 @@ export async function exportDeckToReel(
     const rawPrepared = await Promise.all(
       snapshots.map(async (snap) => {
         const bgSvg = exportToSvg({ ...snap, cards: [] });
-        const beats: MorphBeat[] = buildChoreographyBeats(
-          snap.activeDoc,
-          snap.motionSettings?.choreography ?? 'off',
-          snap.customBeats ?? []
-        );
-        const isMorphSlide = beats.length >= 2;
-        const durationSec = isMorphSlide
-          ? Math.max(4, snap.motionSettings?.loopDurationSec ?? 6)
-          : fallbackSlideSec;
+        const orderedCards = [...snap.cards].sort((a, b) => a.zOrderIndex - b.zOrderIndex);
+        const isStageKeyframeSlide =
+          snap.studioMode === 'stage' &&
+          orderedCards.some((c) => c.keyframes && c.keyframes.length > 0);
+        const beats: MorphBeat[] = isStageKeyframeSlide
+          ? []
+          : buildChoreographyBeats(
+              snap.activeDoc,
+              snap.motionSettings?.choreography ?? 'off',
+              snap.customBeats ?? []
+            );
+        const isMorphSlide = !isStageKeyframeSlide && beats.length >= 2;
+        const durationSec = isStageKeyframeSlide
+          ? Math.max(2, snap.stageDurationSec || 6)
+          : isMorphSlide
+            ? Math.max(4, snap.motionSettings?.loopDurationSec ?? 6)
+            : fallbackSlideSec;
 
         const [bgImg, beatImages] = await Promise.all([
           svgStringToImage(bgSvg),
-          isMorphSlide
-            ? Promise.all(
-                beats.map((beat) => {
-                  const beatSnap: StudioSnapshot = {
-                    ...snap,
-                    cards: snap.cards.map((c) => {
-                      const r = beat.rectsBySlot[c.slotId];
-                      return r ? { ...c, rect: r, svgPath: undefined } : c;
-                    }),
-                  };
-                  return svgStringToImage(exportToSvg(beatSnap));
-                })
-              )
-            : Promise.all([svgStringToImage(exportToSvg(snap))]),
+          isStageKeyframeSlide
+            ? Promise.resolve<HTMLImageElement[]>([])
+            : isMorphSlide
+              ? Promise.all(
+                  beats.map((beat) => {
+                    const beatSnap: StudioSnapshot = {
+                      ...snap,
+                      cards: snap.cards.map((c) => {
+                        const r = beat.rectsBySlot[c.slotId];
+                        return r ? { ...c, rect: r, svgPath: undefined } : c;
+                      }),
+                    };
+                    return svgStringToImage(exportToSvg(beatSnap));
+                  })
+                )
+              : Promise.all([svgStringToImage(exportToSvg(snap))]),
         ]);
 
-        const orderedCards = [...snap.cards].sort((a, b) => a.zOrderIndex - b.zOrderIndex);
+        const stageCardImages = new Map<string, HTMLImageElement>();
+        if (isStageKeyframeSlide) {
+          await Promise.all(
+            orderedCards.map(async (card) => {
+              const refW = Math.max(80, Math.round(card.keyframes?.[0]?.width ?? card.rect.width));
+              const refH = Math.max(80, Math.round(card.keyframes?.[0]?.height ?? card.rect.height));
+              const singleSnap: StudioSnapshot = {
+                ...snap,
+                canvasWidth: refW,
+                canvasHeight: refH,
+                canvasPadding: 0,
+                backdrop: 'paper',
+                canvasBgHex: 'transparent',
+                cards: [
+                  {
+                    ...card,
+                    rect: { left: 0, top: 0, width: refW, height: refH },
+                    svgPath: undefined,
+                  },
+                ],
+              };
+              try {
+                const img = await svgStringToImage(exportToSvg(singleSnap));
+                stageCardImages.set(card.id, img);
+              } catch {
+                // Ignore fallback card raster failure
+              }
+            })
+          );
+        }
+
         const slideshowImages = new Map<string, HTMLImageElement[]>();
         const framedSingleImages = new Map<string, HTMLImageElement>();
         const videoClips = new Map<string, HTMLVideoElement>();
@@ -801,9 +955,11 @@ export async function exportDeckToReel(
           bgImg,
           beatImages,
           beats,
+          isStageKeyframeSlide,
           isMorphSlide,
           durationSec,
           orderedCards,
+          stageCardImages,
           slideshowImages,
           framedSingleImages,
           videoClips,

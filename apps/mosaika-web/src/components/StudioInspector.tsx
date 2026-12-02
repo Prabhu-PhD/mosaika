@@ -36,6 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { MORPH_CHOREOGRAPHY_OPTIONS } from '../bentoMorph.js';
+import { evaluateCardAtTime } from '../stageTimeline.js';
 import {
   CARD_BLOCK_OPTIONS,
   CARD_PATTERN_OPTIONS,
@@ -288,7 +289,11 @@ export function StudioInspector({
               boxShadow: mode === 'card' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
             }}
           >
-            {selectedCard ? `Card #${selectedCard.slotId.replace('slot_', '')}` : 'Card'}
+            {selectedCard
+              ? `Card #${String(
+                  Math.max(1, snapshot.cards.findIndex((c) => c.id === selectedCard.id) + 1)
+                ).padStart(2, '0')}`
+              : 'Card'}
           </button>
           <button
             type="button"
@@ -339,6 +344,65 @@ export function StudioInspector({
                     {snapshot.cards.length} {snapshot.cards.length === 1 ? 'card' : 'cards'}
                   </span>
                 )}
+              </div>
+
+              {/* Consistent Outer Margin & Grid Snapping Checkboxes */}
+              <div
+                className="p-2.5 rounded-xl space-y-2.5"
+                style={{ backgroundColor: well, border: `1px solid ${border}` }}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-medium" style={{ color: fg }}>
+                      Outer Margin
+                    </span>
+                    <span className="font-mono tabular-nums" style={{ color: muted }}>
+                      {Math.round(snapshot.canvasPadding)}px
+                    </span>
+                  </div>
+                  <input
+                    aria-label="Outer artboard margin"
+                    data-testid="studio-outer-margin-slider"
+                    type="range"
+                    min={0}
+                    max={80}
+                    step={2}
+                    value={Math.round(snapshot.canvasPadding)}
+                    onChange={(e) =>
+                      host.setCanvasDimensions(
+                        snapshot.canvasWidth,
+                        snapshot.canvasHeight,
+                        Number(e.target.value)
+                      )
+                    }
+                    className="studio-range w-full"
+                    style={{ color: fg }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <label className="inline-flex items-center gap-1.5 text-[11.5px] font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      data-testid="inspector-chk-snap-grid"
+                      checked={snapshot.snapToGrid}
+                      onChange={(e) => host.setSnapOptions({ snapToGrid: e.target.checked })}
+                      className="rounded accent-blue-600 cursor-pointer"
+                    />
+                    <span>Snap to Grid</span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-1.5 text-[11.5px] font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      data-testid="inspector-chk-snap-bento"
+                      checked={snapshot.snapToBento}
+                      onChange={(e) => host.setSnapOptions({ snapToBento: e.target.checked })}
+                      className="rounded accent-blue-600 cursor-pointer"
+                    />
+                    <span>Snap to Bento</span>
+                  </label>
+                </div>
               </div>
 
               {doc ? (
@@ -1058,6 +1122,161 @@ export function StudioInspector({
           </>
         ) : selectedCard ? (
           <>
+            {/* Stage Mode Motion & Keyframe Presets for Selected Card */}
+            {snapshot.studioMode === 'stage' && (() => {
+              const pose = evaluateCardAtTime(
+                selectedCard,
+                snapshot.stageTimeSec,
+                snapshot.canvasWidth,
+                snapshot.canvasHeight
+              );
+              const currentRect = {
+                left: pose.x,
+                top: pose.y,
+                width: pose.width,
+                height: pose.height,
+              };
+              return (
+                <section
+                  data-testid="inspector-stage-card-motion"
+                  className="p-3 rounded-xl space-y-3"
+                  style={{ backgroundColor: well, border: `1px solid ${border}` }}
+                >
+                  <div className="flex items-center justify-between">
+                    <h3
+                      className="text-[11px] font-semibold uppercase tracking-[0.06em]"
+                      style={{ color: fg }}
+                    >
+                      Stage Motion
+                    </h3>
+                    <span className="text-[10px] font-mono" style={{ color: muted }}>
+                      {selectedCard.keyframes?.length ?? 0} KF · {snapshot.stageTimeSec.toFixed(1)}s
+                    </span>
+                  </div>
+
+                  {/* Enter From Off-Stage */}
+                  <div className="space-y-1">
+                    <span className="text-[10.5px] font-medium" style={{ color: muted }}>
+                      Enter From
+                    </span>
+                    <div className="grid grid-cols-5 gap-1">
+                      {(
+                        [
+                          ['enter-left', 'Left'],
+                          ['enter-right', 'Right'],
+                          ['enter-top', 'Top'],
+                          ['enter-bottom', 'Bottom'],
+                          ['enter-center', 'Center'],
+                        ] as const
+                      ).map(([preset, label]) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          data-testid={`card-motion-${preset}`}
+                          onClick={() => {
+                            host.applyCardMotionPreset(selectedCard.id, preset);
+                            onToast?.(`Added ${label} entrance keyframes.`);
+                          }}
+                          className="h-6 rounded-md text-[10px] font-medium cursor-pointer"
+                          style={{
+                            backgroundColor: bg,
+                            color: fg,
+                            border: `1px solid ${border}`,
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Exit To Off-Stage */}
+                  <div className="space-y-1">
+                    <span className="text-[10.5px] font-medium" style={{ color: muted }}>
+                      Exit / Park Off-Stage
+                    </span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(
+                        [
+                          ['exit-left', 'Exit L'],
+                          ['exit-right', 'Exit R'],
+                          ['exit-fade', 'Fade Out'],
+                          ['park-right', 'Park Out'],
+                        ] as const
+                      ).map(([preset, label]) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          data-testid={`card-motion-${preset}`}
+                          onClick={() => {
+                            host.applyCardMotionPreset(selectedCard.id, preset);
+                            onToast?.(`Applied "${label}" to card.`);
+                          }}
+                          className="h-6 rounded-md text-[10px] font-medium cursor-pointer"
+                          style={{
+                            backgroundColor: bg,
+                            color: fg,
+                            border: `1px solid ${border}`,
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Opacity & Scale Keyframe Sliders */}
+                  <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span style={{ color: muted }}>Opacity</span>
+                        <span className="font-mono">{Math.round(pose.opacity * 100)}%</span>
+                      </div>
+                      <input
+                        aria-label="Card opacity"
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round(pose.opacity * 100)}
+                        onChange={(e) =>
+                          host.updateCardFreeTransform(selectedCard.id, currentRect, {
+                            opacity: Number(e.target.value) / 100,
+                            recordUndo: false,
+                          })
+                        }
+                        className="studio-range w-full"
+                        style={{ color: fg }}
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span style={{ color: muted }}>Scale</span>
+                        <span className="font-mono">{Math.round(pose.scale * 100)}%</span>
+                      </div>
+                      <input
+                        aria-label="Card scale"
+                        type="range"
+                        min={50}
+                        max={140}
+                        step={5}
+                        value={Math.round(pose.scale * 100)}
+                        onChange={(e) =>
+                          host.updateCardFreeTransform(selectedCard.id, currentRect, {
+                            scale: Number(e.target.value) / 100,
+                            recordUndo: false,
+                          })
+                        }
+                        className="studio-range w-full"
+                        style={{ color: fg }}
+                      />
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
+
             {/* CARD MODE — Calm, plain-English single-card editor */}
             <section className="space-y-3.5" aria-label="Card content">
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: muted }}>

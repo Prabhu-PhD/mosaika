@@ -72,6 +72,20 @@ import {
 import { parseNotesToBentoPlan, type NotesToBentoPlan } from './notesToBento.js';
 import type { ShowcaseCardSeed, StudioShowcase } from './showcases.js';
 import type { StudioShowreel } from './showreels.js';
+import type { StageMotionTemplate } from './stageTemplates.js';
+import {
+  buildEntranceKeyframes,
+  buildExitKeyframes,
+  computeOffStageRect,
+  evaluateCardAtTime,
+  isRectIntersectingStage,
+  makeKeyframeId,
+  roundTimeSec,
+  upsertCardKeyframe,
+  type CardKeyframe,
+  type StageEasingId,
+  type StudioMode,
+} from './stageTimeline.js';
 import {
   DEFAULT_MOTION_SETTINGS,
   type ArtboardBackdropId,
@@ -118,6 +132,7 @@ export interface StudioCard {
   borderStyle?: CardBorderStyle;
   shadowDepth?: CardShadowDepth;
   textScale?: CardTextScale;
+  keyframes?: CardKeyframe[];
   style: CellStyleSpec;
 }
 
@@ -198,6 +213,15 @@ export interface StudioConnector {
 }
 
 export interface StudioSnapshot {
+  studioMode: StudioMode;
+  snapToGrid: boolean;
+  snapToBento: boolean;
+  stageDurationSec: number;
+  stageTimeSec: number;
+  stagePlaying: boolean;
+  stageLoop: boolean;
+  stageAutoKeyframe: boolean;
+  stageClipPreview: boolean;
   canvasWidth: number;
   canvasHeight: number;
   canvasPadding: number;
@@ -317,6 +341,15 @@ function cloneUndoRecord(rec: StudioUndoRecord): StudioUndoRecord {
 }
 
 export class WebStudioHost implements IBentoHost {
+  private studioMode: StudioMode = 'stage';
+  private snapToGrid = true;
+  private snapToBento = false;
+  private stageDurationSec = 6;
+  private stageTimeSec = 0;
+  private stagePlaying = false;
+  private stageLoop = true;
+  private stageAutoKeyframe = true;
+  private stageClipPreview = false;
   private canvasWidth: number;
   private canvasHeight: number;
   private canvasPadding: number;
@@ -634,6 +667,7 @@ export class WebStudioHost implements IBentoHost {
         borderStyle: prev?.borderStyle,
         shadowDepth: prev?.shadowDepth,
         textScale: prev?.textScale,
+        keyframes: prev?.keyframes ? prev.keyframes.map((k) => ({ ...k })) : undefined,
         style:
           prev?.imageDataUrl || prev?.videoUrl
             ? { ...baseStyle, textColorHex: '#FFFFFF' }
@@ -646,6 +680,34 @@ export class WebStudioHost implements IBentoHost {
               : baseStyle,
       };
     });
+
+    // Preserve any free/off-stage cards created in Stage mode that live outside the BSP doc
+    if (this.studioMode === 'stage') {
+      const specSlots = new Set(specs.map((s) => s.slotId));
+      const fallbackStdStyle =
+        stylePayload.cells.find((c) => c.slotId !== specs[0]?.slotId) ??
+        stylePayload.cells[0] ?? { ...DEFAULT_CARD_STYLE };
+      for (const prev of prevBySlot.values()) {
+        if (!specSlots.has(prev.slotId)) {
+          const nextStyle: CellStyleSpec =
+            prev.imageDataUrl || prev.videoUrl
+              ? { ...fallbackStdStyle, slotId: prev.slotId, textColorHex: '#FFFFFF' }
+              : prev.customFillHex
+                ? {
+                    ...fallbackStdStyle,
+                    slotId: prev.slotId,
+                    fillHex: prev.customFillHex,
+                    textColorHex: pickCrispTextOnCustomFill(prev.customFillHex),
+                  }
+                : { ...fallbackStdStyle, slotId: prev.slotId };
+          this.cards.push({
+            ...prev,
+            style: nextStyle,
+            keyframes: prev.keyframes ? prev.keyframes.map((k) => ({ ...k })) : undefined,
+          });
+        }
+      }
+    }
 
     // Keep valid selectedCardIds if they still exist
     const liveIds = new Set(this.cards.map((c) => c.id));
@@ -952,6 +1014,15 @@ export class WebStudioHost implements IBentoHost {
   private rebuildSnapshot(): void {
     this.syncActiveSlideRecord();
     this.cachedSnapshot = {
+      studioMode: this.studioMode,
+      snapToGrid: this.snapToGrid,
+      snapToBento: this.snapToBento,
+      stageDurationSec: this.stageDurationSec,
+      stageTimeSec: this.stageTimeSec,
+      stagePlaying: this.stagePlaying,
+      stageLoop: this.stageLoop,
+      stageAutoKeyframe: this.stageAutoKeyframe,
+      stageClipPreview: this.stageClipPreview,
       canvasWidth: this.canvasWidth,
       canvasHeight: this.canvasHeight,
       canvasPadding: this.canvasPadding,
@@ -1034,6 +1105,655 @@ export class WebStudioHost implements IBentoHost {
 
   public getSnapshot(): StudioSnapshot {
     return this.cachedSnapshot;
+  }
+
+  // --- Motion Stage Mode (Single Artboard + Infinite Pasteboard + Multi-Track Property Keyframes) ---
+
+  public setStudioMode(mode: StudioMode): void {
+    if (this.studioMode === mode) return;
+    this.studioMode = mode;
+    if (mode === 'stage') {
+      this.motionPlaying = false;
+      this.storyboardPlaying = false;
+    } else {
+      this.stagePlaying = false;
+      // Ensure every card has a clean on-stage static rect when switching to Multi-Artboard Boards mode
+      for (const card of this.cards) {
+        if (
+          card.keyframes &&
+          card.keyframes.length > 0 &&
+          !isRectIntersectingStage(
+            card.rect.left,
+            card.rect.top,
+            card.rect.width,
+            card.rect.height,
+            this.canvasWidth,
+            this.canvasHeight
+          )
+        ) {
+          const onStageKf = [...card.keyframes]
+            .reverse()
+            .find((k) =>
+              isRectIntersectingStage(
+                k.x,
+                k.y,
+                k.width,
+                k.height,
+                this.canvasWidth,
+                this.canvasHeight
+              )
+            );
+          if (onStageKf) {
+            card.rect = {
+              left: onStageKf.x,
+              top: onStageKf.y,
+              width: onStageKf.width,
+              height: onStageKf.height,
+            };
+          }
+        }
+      }
+      this.syncActiveSlideRecord();
+    }
+    this.emitChange(false);
+  }
+
+  public setSnapOptions(patch: { snapToGrid?: boolean; snapToBento?: boolean }): void {
+    if (patch.snapToGrid !== undefined) {
+      this.snapToGrid = patch.snapToGrid;
+    }
+    if (patch.snapToBento !== undefined) {
+      this.snapToBento = patch.snapToBento;
+      if (patch.snapToBento && this.studioMode === 'stage') {
+        this.snapOnStageCardsToBento(false);
+        return;
+      }
+    }
+    this.emitChange(false);
+  }
+
+  public setStageTime(timeSec: number): void {
+    const clamped = Math.max(0, Math.min(this.stageDurationSec, roundTimeSec(timeSec)));
+    if (Math.abs(clamped - this.stageTimeSec) < 0.001) return;
+    this.stageTimeSec = clamped;
+    this.emitChange(false);
+  }
+
+  public setStageDuration(durationSec: number): void {
+    const next = Math.max(2, Math.min(20, Math.round(durationSec)));
+    if (next === this.stageDurationSec) return;
+    this.stageDurationSec = next;
+    if (this.stageTimeSec > next) {
+      this.stageTimeSec = next;
+    }
+    this.emitChange(false);
+  }
+
+  public setStagePlaying(playing: boolean): void {
+    this.stagePlaying = playing;
+    this.emitChange(false);
+  }
+
+  public setStageLoop(loop: boolean): void {
+    this.stageLoop = loop;
+    this.emitChange(false);
+  }
+
+  public setStageAutoKeyframe(auto: boolean): void {
+    this.stageAutoKeyframe = auto;
+    this.emitChange(false);
+  }
+
+  public setStageClipPreview(clip: boolean): void {
+    this.stageClipPreview = clip;
+    this.emitChange(false);
+  }
+
+  /**
+   * Adds a brand-new freely movable & resizable card on the stage or parked around any edge of the Artboard.
+   */
+  public addFreeCard(
+    placement: 'center' | 'left' | 'right' | 'top' | 'bottom' = 'right'
+  ): StudioCard {
+    this.pushUndo();
+    const num = this.cards.length + 1;
+    const slotNum = String(num).padStart(2, '0');
+    const defaultW = Math.round(Math.min(440, Math.max(260, this.canvasWidth * 0.28)));
+    const defaultH = Math.round(Math.min(340, Math.max(220, this.canvasHeight * 0.34)));
+    const m = Math.max(16, this.canvasPadding);
+    const offsetStep = ((num - 1) % 4) * 32;
+
+    let left = Math.round((this.canvasWidth - defaultW) / 2 + offsetStep);
+    let top = Math.round((this.canvasHeight - defaultH) / 2 + offsetStep);
+
+    if (placement === 'left') {
+      left = -defaultW - 96;
+      top = Math.min(this.canvasHeight - defaultH - m, m + offsetStep * 2);
+    } else if (placement === 'right') {
+      left = this.canvasWidth + 96;
+      top = Math.min(this.canvasHeight - defaultH - m, m + offsetStep * 2);
+    } else if (placement === 'top') {
+      left = Math.min(this.canvasWidth - defaultW - m, m + offsetStep * 3);
+      top = -defaultH - 96;
+    } else if (placement === 'bottom') {
+      left = Math.min(this.canvasWidth - defaultW - m, m + offsetStep * 3);
+      top = this.canvasHeight + 96;
+    }
+
+    const baseStyle = this.cards.find((c) => c.role !== 'hero')?.style ?? {
+      ...DEFAULT_CARD_STYLE,
+      fillHex: this.isDarkTheme ? '#181A20' : '#FFFFFF',
+      textColorHex: this.isDarkTheme ? '#F4F4F5' : '#111827',
+    };
+
+    const newCard: StudioCard = {
+      id: `card_${this.cardSeq++}`,
+      slotId: `slot_free_${this.cardSeq}`,
+      rect: { left, top, width: defaultW, height: defaultH },
+      cornerAdjustment: 0.08,
+      shapeKind: 'rect',
+      shapeName: `Stage Card ${slotNum}`,
+      role: 'standard',
+      locked: false,
+      zOrderIndex: this.cards.length,
+      tags: {},
+      text: `Card ${slotNum}\nDrag onto the stage or drop an image / video clip here.`,
+      kicker: placement === 'center' ? 'STAGE CARD' : `OFF-STAGE · ${placement.toUpperCase()}`,
+      icon: 'sparkles',
+      textAlign: 'tl',
+      blockType: 'text',
+      surfaceTreatment: this.backdrop !== 'paper' ? 'glass' : 'solid',
+      keyframes: [
+        {
+          id: makeKeyframeId('kf'),
+          timeSec: roundTimeSec(this.stageTimeSec),
+          x: left,
+          y: top,
+          width: defaultW,
+          height: defaultH,
+          opacity: 1,
+          scale: 1,
+          rotation: 0,
+          easing: 'ease-out',
+        },
+      ],
+      style: { ...baseStyle, slotId: `slot_free_${this.cardSeq}` },
+    };
+
+    this.cards.push(newCard);
+    this.selectedCardIds = [newCard.id];
+    if (this.snapToBento && placement === 'center') {
+      this.snapOnStageCardsToBento(false);
+    } else {
+      this.persistToLocalStorage();
+      this.emitChange(true);
+    }
+    return newCard;
+  }
+
+  /**
+   * Free drag / resize / opacity / scale / rotation update for any card in Stage mode.
+   * When auto-keyframe is enabled (or the card already has keyframes), updates/inserts a keyframe at `stageTimeSec`.
+   */
+  public updateCardFreeTransform(
+    cardId: string,
+    rect: RectPt,
+    options?: {
+      opacity?: number;
+      scale?: number;
+      rotation?: number;
+      easing?: StageEasingId;
+      recordUndo?: boolean;
+    }
+  ): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    if (options?.recordUndo) {
+      this.pushUndo();
+    }
+
+    const nextRect: RectPt = {
+      left: Math.round(rect.left),
+      top: Math.round(rect.top),
+      width: Math.max(60, Math.round(rect.width)),
+      height: Math.max(60, Math.round(rect.height)),
+    };
+
+    const currentPose = evaluateCardAtTime(
+      target,
+      this.stageTimeSec,
+      this.canvasWidth,
+      this.canvasHeight
+    );
+    const nextOpacity = options?.opacity ?? currentPose.opacity;
+    const nextScale = options?.scale ?? currentPose.scale;
+    const nextRotation = options?.rotation ?? currentPose.rotation;
+
+    const shouldKeyframe =
+      this.studioMode === 'stage' &&
+      (this.stageAutoKeyframe || (target.keyframes && target.keyframes.length > 0));
+
+    if (shouldKeyframe) {
+      // Seed an anchor at t=0 first if the user scrubbed forward and moved an un-keyframed card!
+      let baseKfs = target.keyframes ? [...target.keyframes] : [];
+      if (baseKfs.length === 0 && this.stageTimeSec > 0.08) {
+        baseKfs = upsertCardKeyframe(baseKfs, {
+          timeSec: 0,
+          x: target.rect.left,
+          y: target.rect.top,
+          width: target.rect.width,
+          height: target.rect.height,
+          opacity: 1,
+          scale: 1,
+          rotation: 0,
+          easing: 'linear',
+        });
+      }
+      const existingAtT = baseKfs.find((k) => Math.abs(k.timeSec - this.stageTimeSec) <= 0.08);
+      target.keyframes = upsertCardKeyframe(baseKfs, {
+        timeSec: this.stageTimeSec,
+        x: nextRect.left,
+        y: nextRect.top,
+        width: nextRect.width,
+        height: nextRect.height,
+        opacity: nextOpacity,
+        scale: nextScale,
+        rotation: nextRotation,
+        easing: options?.easing ?? existingAtT?.easing ?? 'ease-out',
+      });
+    }
+
+    if (!target.keyframes || target.keyframes.length <= 1 || this.stageTimeSec <= 0.08) {
+      target.rect = nextRect;
+    }
+
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public upsertCardKeyframeAtCurrentTime(
+    cardId: string,
+    patch?: Partial<Omit<CardKeyframe, 'id'>>
+  ): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    this.pushUndo();
+    const pose = evaluateCardAtTime(target, this.stageTimeSec, this.canvasWidth, this.canvasHeight);
+    const existingAtT = target.keyframes?.find(
+      (k) => Math.abs(k.timeSec - this.stageTimeSec) <= 0.08
+    );
+    target.keyframes = upsertCardKeyframe(target.keyframes, {
+      timeSec: patch?.timeSec ?? this.stageTimeSec,
+      x: patch?.x ?? pose.x,
+      y: patch?.y ?? pose.y,
+      width: patch?.width ?? pose.width,
+      height: patch?.height ?? pose.height,
+      opacity: patch?.opacity ?? pose.opacity,
+      scale: patch?.scale ?? pose.scale,
+      rotation: patch?.rotation ?? pose.rotation,
+      easing: patch?.easing ?? existingAtT?.easing ?? 'ease-out',
+    });
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public moveCardKeyframeTime(cardId: string, keyframeId: string, nextTimeSec: number): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target || !target.keyframes) return;
+    const kf = target.keyframes.find((k) => k.id === keyframeId);
+    if (!kf) return;
+    kf.timeSec = Math.max(0, Math.min(this.stageDurationSec, roundTimeSec(nextTimeSec)));
+    target.keyframes = [...target.keyframes].sort((a, b) => a.timeSec - b.timeSec);
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public setCardKeyframeEasing(cardId: string, keyframeId: string, easing: StageEasingId): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target || !target.keyframes) return;
+    const kf = target.keyframes.find((k) => k.id === keyframeId);
+    if (!kf) return;
+    this.pushUndo();
+    kf.easing = easing;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public deleteCardKeyframe(cardId: string, keyframeId: string): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target || !target.keyframes) return;
+    this.pushUndo();
+    const next = target.keyframes.filter((k) => k.id !== keyframeId);
+    target.keyframes = next.length > 0 ? next : undefined;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  public clearCardKeyframes(cardId: string): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    this.pushUndo();
+    const pose = evaluateCardAtTime(target, this.stageTimeSec, this.canvasWidth, this.canvasHeight);
+    target.rect = {
+      left: Math.round(pose.x),
+      top: Math.round(pose.y),
+      width: Math.round(pose.width),
+      height: Math.round(pose.height),
+    };
+    target.keyframes = undefined;
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * 1-Click motion helper: creates crisp off-stage -> on-stage entrance, exit, or off-stage parking keyframes.
+   */
+  public applyCardMotionPreset(
+    cardId: string,
+    kind:
+      | 'enter-left'
+      | 'enter-right'
+      | 'enter-top'
+      | 'enter-bottom'
+      | 'enter-center'
+      | 'exit-left'
+      | 'exit-right'
+      | 'exit-top'
+      | 'exit-bottom'
+      | 'exit-fade'
+      | 'park-left'
+      | 'park-right'
+      | 'park-bottom'
+  ): void {
+    const target = this.cards.find((c) => c.id === cardId);
+    if (!target) return;
+    this.pushUndo();
+    const pose = evaluateCardAtTime(target, this.stageTimeSec, this.canvasWidth, this.canvasHeight);
+    const currentRect: RectPt = {
+      left: pose.x,
+      top: pose.y,
+      width: pose.width,
+      height: pose.height,
+    };
+
+    // If card is currently off-stage and user clicks "Enter from ...", land it cleanly inside the stage!
+    const m = Math.max(16, this.canvasPadding);
+    const onStageTargetRect: RectPt = pose.isOnStage
+      ? currentRect
+      : {
+          left: Math.round((this.canvasWidth - currentRect.width) / 2),
+          top: Math.round((this.canvasHeight - currentRect.height) / 2),
+          width: Math.min(this.canvasWidth - m * 2, currentRect.width),
+          height: Math.min(this.canvasHeight - m * 2, currentRect.height),
+        };
+
+    if (kind.startsWith('park-')) {
+      const dir = kind.replace('park-', '') as 'left' | 'right' | 'bottom';
+      const off = computeOffStageRect(onStageTargetRect, dir, this.canvasWidth, this.canvasHeight);
+      this.updateCardFreeTransform(
+        cardId,
+        {
+          left: off.x,
+          top: off.y,
+          width: currentRect.width,
+          height: currentRect.height,
+        },
+        { opacity: 1, scale: 1, easing: 'ease-in-out', recordUndo: false }
+      );
+      return;
+    }
+
+    if (kind.startsWith('enter-')) {
+      const dir = kind.replace('enter-', '') as 'left' | 'right' | 'top' | 'bottom' | 'center';
+      const landT = Math.min(this.stageDurationSec, Math.max(0.85, this.stageTimeSec || 0.9));
+      const [k0, k1] = buildEntranceKeyframes(
+        onStageTargetRect,
+        dir,
+        landT,
+        0.85,
+        this.canvasWidth,
+        this.canvasHeight,
+        dir === 'center' ? 'spring' : 'ease-out'
+      );
+      let nextKfs = upsertCardKeyframe(target.keyframes, k0);
+      nextKfs = upsertCardKeyframe(nextKfs, k1);
+      target.keyframes = nextKfs;
+      this.stageTimeSec = k1.timeSec;
+    } else if (kind.startsWith('exit-')) {
+      const dir = kind.replace('exit-', '') as 'left' | 'right' | 'top' | 'bottom' | 'fade';
+      const startT = Math.min(
+        Math.max(0.4, this.stageDurationSec - 0.95),
+        Math.max(0.8, this.stageTimeSec)
+      );
+      const [k0, k1] = buildExitKeyframes(
+        onStageTargetRect,
+        dir,
+        startT,
+        0.85,
+        this.canvasWidth,
+        this.canvasHeight,
+        'ease-in'
+      );
+      let nextKfs = upsertCardKeyframe(target.keyframes, k0);
+      nextKfs = upsertCardKeyframe(nextKfs, k1);
+      target.keyframes = nextKfs;
+      this.stageTimeSec = k1.timeSec;
+    }
+
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * Runs @bento/core's zero-overlap Swiss grid engine ONLY on cards currently on-stage
+   * (inside the Artboard), respecting the consistent outer Artboard margin, and records
+   * crisp keyframes at `stageTimeSec` while leaving off-stage cards parked undisturbed!
+   */
+  public snapOnStageCardsToBento(shuffle = false): void {
+    const evaluated = this.cards.map((card) => ({
+      card,
+      pose: evaluateCardAtTime(card, this.stageTimeSec, this.canvasWidth, this.canvasHeight),
+    }));
+    const onStage = evaluated.filter((item) => item.pose.isOnStage);
+    if (onStage.length === 0) return;
+
+    this.pushUndo();
+    const outerRect = computeArtboardContentRect(
+      this.canvasWidth,
+      this.canvasHeight,
+      this.canvasPadding
+    );
+    const baseSeed = this.activeDoc?.params.seed ?? 48219;
+    const nextSeed = shuffle ? nextDeterministicSeed(baseSeed + 7919) : baseSeed;
+    const gutterPt = this.activeDoc?.params.gutterPt ?? 16;
+    const radiusPt = this.activeDoc?.params.radiusPt ?? 20;
+
+    let targetRects: RectPt[] = [];
+    if (onStage.length === 1) {
+      targetRects = [outerRect];
+    } else {
+      const generated = createIntentBentoDocument(
+        outerRect,
+        this.activeDoc?.params.intent ?? 'executive-brief',
+        {
+          count: Math.min(8, onStage.length),
+          gutterPt,
+          radiusPt,
+          seed: nextSeed,
+          stylePreset: this.activeDoc?.params.stylePreset ?? 'soft-modern',
+          hierarchyMode: this.activeDoc?.params.hierarchyMode ?? 'hero-accent',
+        }
+      );
+      if (generated.ok) {
+        this.activeDoc = generated.value;
+        targetRects = buildCellRenderSpecs(generated.value, { supportsCustomGeometry: true }).map(
+          (s) => s.rect
+        );
+      }
+    }
+
+    if (targetRects.length === 0) return;
+
+    onStage.forEach(({ card, pose }, idx) => {
+      const r = targetRects[idx % targetRects.length]!;
+      let baseKfs = card.keyframes ? [...card.keyframes] : [];
+      if (baseKfs.length === 0 && this.stageTimeSec > 0.08) {
+        baseKfs = upsertCardKeyframe(baseKfs, {
+          timeSec: 0,
+          x: pose.x,
+          y: pose.y,
+          width: pose.width,
+          height: pose.height,
+          opacity: pose.opacity,
+          scale: pose.scale,
+          rotation: pose.rotation,
+          easing: 'linear',
+        });
+      }
+      card.keyframes = upsertCardKeyframe(baseKfs, {
+        timeSec: this.stageTimeSec,
+        x: r.left,
+        y: r.top,
+        width: r.width,
+        height: r.height,
+        opacity: 1,
+        scale: 1,
+        rotation: 0,
+        easing: 'ease-in-out',
+      });
+      if (this.stageTimeSec <= 0.08 || card.keyframes.length <= 1) {
+        card.rect = { ...r };
+      }
+    });
+
+    this.persistToLocalStorage();
+    this.emitChange(false);
+  }
+
+  /**
+   * Loads one of our curated Single-Stage Motion Templates (e.g., Off-Stage Launch Reveal,
+   * Full-Bleed Marquee Reel, Two-Act Stage Swap) onto ONE Artboard with real property keyframes.
+   */
+  public applyStageTemplate(template: StageMotionTemplate): { isDark: boolean } {
+    this.pushUndo();
+    this.studioMode = 'stage';
+    this.motionPlaying = false;
+    this.storyboardPlaying = false;
+    this.stagePlaying = false;
+
+    this.isDarkTheme = template.isDark;
+    this.presetId = template.canvasPresetId;
+    this.canvasWidth = template.canvasWidth;
+    this.canvasHeight = template.canvasHeight;
+    this.canvasPadding = template.outerMargin;
+    this.brandAccentHex = template.brandAccentHex;
+    this.canvasBgHex = template.canvasBgHex;
+    this.backdrop = template.backdrop;
+    this.fontPairing = template.fontPairing;
+    this.stageDurationSec = template.durationSec;
+    this.stageTimeSec = 0;
+
+    // Reset to a single clean Stage artboard
+    const contentRect = computeArtboardContentRect(
+      this.canvasWidth,
+      this.canvasHeight,
+      this.canvasPadding
+    );
+    const docRes = createIntentBentoDocument(contentRect, 'executive-brief', {
+      count: Math.min(6, Math.max(2, template.cards.length)),
+      gutterPt: 16,
+      radiusPt: 20,
+      seed: 48219,
+      stylePreset: 'soft-modern',
+      hierarchyMode: 'hero-accent',
+    });
+    if (docRes.ok) {
+      this.activeDoc = docRes.value;
+    }
+
+    this.cards = template.cards.map((spec, idx) => {
+      const kfs: CardKeyframe[] = spec.keyframes.map((k, kIdx) => ({
+        ...k,
+        id: makeKeyframeId(`tpl_${idx}_${kIdx}`),
+      }));
+      const restKf =
+        [...kfs]
+          .reverse()
+          .find((k) =>
+            isRectIntersectingStage(
+              k.x,
+              k.y,
+              k.width,
+              k.height,
+              this.canvasWidth,
+              this.canvasHeight
+            )
+          ) ?? kfs[0]!;
+      const isHero = spec.role === 'hero';
+      const fillHex =
+        spec.customFillHex ??
+        (isHero
+          ? template.brandAccentHex
+          : template.isDark
+            ? '#16181F'
+            : '#FFFFFF');
+      const textColorHex =
+        spec.customFillHex
+          ? pickCrispTextOnCustomFill(spec.customFillHex)
+          : isHero
+            ? '#FFFFFF'
+            : template.isDark
+              ? '#F4F4F5'
+              : '#111827';
+
+      return {
+        id: `card_${this.cardSeq++}`,
+        slotId: spec.slotId,
+        rect: {
+          left: restKf.x,
+          top: restKf.y,
+          width: restKf.width,
+          height: restKf.height,
+        },
+        cornerAdjustment: 0.08,
+        shapeKind: 'rect',
+        shapeName: `Stage Card ${idx + 1}`,
+        role: spec.role,
+        locked: false,
+        zOrderIndex: idx,
+        tags: {},
+        text: spec.text,
+        kicker: spec.kicker,
+        icon: spec.icon ?? 'none',
+        textAlign: spec.textAlign ?? 'tl',
+        blockType: spec.blockType ?? 'text',
+        widgetVariant: spec.widgetVariant,
+        pattern: spec.pattern ?? 'none',
+        surfaceTreatment: spec.surfaceTreatment ?? (isHero ? 'mesh' : 'glass'),
+        customFillHex: spec.customFillHex ?? null,
+        keyframes: kfs,
+        style: {
+          slotId: spec.slotId,
+          fillHex,
+          borderColorHex: template.isDark ? '#FFFFFF' : '#111827',
+          borderWeightPt: 0.75,
+          borderTransparency: template.isDark ? 0.86 : 0.9,
+          borderDashed: false,
+          textColorHex,
+          shadow: null,
+        },
+      };
+    });
+
+    this.slides = [this.captureCurrentSlideRecord(undefined, template.name)];
+    this.activeSlideIndex = 0;
+    this.connectors = [];
+    this.stickyNotes = [];
+    this.selectedCardIds = this.cards[0] ? [this.cards[0].id] : [];
+    this.stagePlaying = true;
+    this.persistToLocalStorage();
+    this.emitChange(true);
+    return { isDark: template.isDark };
   }
 
   // --- Wave 1 Calm Studio Look & Craft Controls ---
@@ -2623,6 +3343,8 @@ export class WebStudioHost implements IBentoHost {
   public applyShowreel(reel: StudioShowreel): { isDark: boolean } {
     const preset = CANVAS_PRESETS.find((p) => p.id === reel.presetId) ?? CANVAS_PRESETS[0]!;
     this.pushUndo();
+    this.studioMode = 'boards';
+    this.stagePlaying = false;
 
     this.presetId = preset.id;
     this.canvasWidth = preset.width;

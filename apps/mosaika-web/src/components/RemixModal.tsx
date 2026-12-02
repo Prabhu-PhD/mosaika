@@ -18,6 +18,7 @@ import {
   type StudioShowcase,
 } from '../showcases.js';
 import { STUDIO_SHOWREELS, type StudioShowreel } from '../showreels.js';
+import { STAGE_MOTION_TEMPLATES, type StageMotionTemplate } from '../stageTemplates.js';
 import type { StudioSnapshot, WebStudioHost } from '../studioHost.js';
 
 export type TemplatesModalTab = 'showreels' | 'showcases' | 'notes' | 'layouts';
@@ -185,6 +186,14 @@ export function RemixModal({
   const accentBg = isDarkTheme ? '#F4F4F5' : '#18181B';
   const accentFg = isDarkTheme ? '#111216' : '#FFFFFF';
 
+  const handleApplyStageTemplate = (template: StageMotionTemplate) => {
+    const { isDark } = host.applyStageTemplate(template);
+    onThemeSync(isDark);
+    onClose();
+    setTimeout(() => onFitAll?.(), 120);
+    onToast(`Loaded "${template.name}" in Stage mode (${template.cards.length} keyframed cards).`);
+  };
+
   const handleApplyShowreel = (reel: StudioShowreel) => {
     const { isDark } = host.applyShowreel(reel);
     onThemeSync(isDark);
@@ -289,7 +298,7 @@ export function RemixModal({
                 }}
               >
                 <Clapperboard className="w-3.5 h-3.5" />
-                <span>Showreels ({STUDIO_SHOWREELS.length})</span>
+                <span>Motion Reels ({STAGE_MOTION_TEMPLATES.length + STUDIO_SHOWREELS.length})</span>
               </button>
               <button
                 type="button"
@@ -348,11 +357,99 @@ export function RemixModal({
           </div>
         </div>
 
-        {/* Tab 0: Curated Multi-Scene Showreel Templates */}
+        {/* Tab 0: Single-Stage Keyframe Reels + Multi-Artboard Showreels */}
         {tab === 'showreels' && (
-          <div className="flex-1 min-h-0 overflow-y-auto p-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {STUDIO_SHOWREELS.map((reel) => (
+          <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
+            {/* Single-Stage Keyframe Reels (Primary Mode) */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11.5px] font-semibold uppercase tracking-wider" style={{ color: muted }}>
+                  Single-Stage Keyframe Reels ({STAGE_MOTION_TEMPLATES.length})
+                </h3>
+                <span className="text-[11px]" style={{ color: muted }}>
+                  1 Artboard · Off-stage cards · Linear &amp; eased keyframes
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {STAGE_MOTION_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    data-testid={`stage-template-${tpl.id}`}
+                    onClick={() => handleApplyStageTemplate(tpl)}
+                    className="group text-left rounded-2xl p-3.5 flex flex-col justify-between gap-3 cursor-pointer transition-all hover:shadow-lg"
+                    style={{
+                      backgroundColor: well,
+                      border: `1px solid ${border}`,
+                    }}
+                  >
+                    <div className="space-y-2">
+                      <div
+                        className="h-20 rounded-xl p-2.5 flex items-end justify-between relative overflow-hidden"
+                        style={{
+                          backgroundColor: tpl.canvasBgHex,
+                          border: `1px solid ${border}`,
+                        }}
+                      >
+                        <div
+                          className="w-12 h-11 rounded-lg opacity-90"
+                          style={{ backgroundColor: tpl.brandAccentHex }}
+                        />
+                        <div className="flex gap-1.5">
+                          <div
+                            className="w-7 h-11 rounded-lg opacity-45"
+                            style={{ backgroundColor: tpl.isDark ? '#FFFFFF' : '#18181B' }}
+                          />
+                          <div
+                            className="w-7 h-11 rounded-lg opacity-25"
+                            style={{ backgroundColor: tpl.isDark ? '#FFFFFF' : '#18181B' }}
+                          />
+                        </div>
+                        <span
+                          className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full text-[9.5px] font-mono font-semibold"
+                          style={{
+                            backgroundColor: tpl.brandAccentHex,
+                            color: '#FFFFFF',
+                          }}
+                        >
+                          {tpl.badge}
+                        </span>
+                      </div>
+
+                      <div>
+                        <p className="text-[13px] font-semibold" style={{ color: fg }}>
+                          {tpl.name}
+                        </p>
+                        <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: muted }}>
+                          {tpl.subtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] font-semibold" style={{ color: tpl.brandAccentHex }}>
+                      <span>{tpl.cards.length} keyframed cards</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Play className="w-3 h-3" />
+                        Open Stage
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Multi-Artboard Storyboard Showreels */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11.5px] font-semibold uppercase tracking-wider" style={{ color: muted }}>
+                  Multi-Artboard Showreels ({STUDIO_SHOWREELS.length})
+                </h3>
+                <span className="text-[11px]" style={{ color: muted }}>
+                  3 Linked Artboards · Bento Morph · Boards Mode
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {STUDIO_SHOWREELS.map((reel) => (
                 <button
                   key={reel.id}
                   type="button"
@@ -466,6 +563,7 @@ export function RemixModal({
                   </div>
                 </button>
               ))}
+              </div>
             </div>
           </div>
         )}
