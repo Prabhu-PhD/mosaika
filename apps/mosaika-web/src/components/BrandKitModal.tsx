@@ -184,10 +184,10 @@ export function BrandKitModal({
             </span>
             <div>
               <h2 className="text-[15px] font-semibold tracking-tight">
-                Brand Ingestion &amp; Guidelines System
+                Brand Kit &amp; Guidelines
               </h2>
               <p className="text-[11.5px]" style={{ color: muted }}>
-                Ingest a brand brief, CSS/JSON tokens, or logo asset — then generate structured Bento Brand Guidelines.
+                Upload your logo or paste brand notes to apply your colors &amp; fonts — or generate a complete Brand Guidelines layout.
               </p>
             </div>
           </div>
@@ -241,10 +241,10 @@ export function BrandKitModal({
                 </div>
                 <div className="min-w-0">
                   <p className="text-[12px] font-semibold truncate">
-                    {kit.logoDataUrl ? 'Brand Logo Ingested' : '1. Ingest Logo or Moodboard Asset'}
+                    {kit.logoDataUrl ? 'Brand Logo Ready' : '1. Upload Logo or Inspiration Image'}
                   </p>
                   <p className="text-[11px] truncate" style={{ color: muted }}>
-                    Auto-extracts swatches and binds logo to Clear-Space Lockup cards.
+                    Automatically picks brand colors and places your logo into Brand Guidelines.
                   </p>
                 </div>
               </div>
@@ -264,7 +264,7 @@ export function BrandKitModal({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[12px] font-semibold">
-                  2. Ingest Brand Document (Markdown, CSS, JSON or Brief)
+                  2. Paste or Upload Brand Guide (Notes, CSS, or JSON)
                 </span>
                 <button
                   type="button"
@@ -322,7 +322,7 @@ export function BrandKitModal({
             >
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: muted }}>
-                  Extracted Brand System
+                  Your Brand Kit
                 </span>
                 <span
                   className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold"
@@ -440,7 +440,24 @@ export function BrandKitModal({
                 style={{ backgroundColor: primaryBg, color: primaryFg }}
               >
                 <LayoutGrid className="w-4 h-4" />
-                <span>Generate 6-Card Bento Brand Guidelines</span>
+                <span>Create 1-Page Brand Sheet</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="btn-generate-brand-book"
+                onClick={() => {
+                  const { isDark } = host.applyBrandBook(kit);
+                  onThemeSync(isDark);
+                  onClose();
+                  setTimeout(() => onFitAll?.(), 150);
+                  onToast(`Created 3-Board Brand Book for ${kit.brandName}.`);
+                }}
+                className="w-full h-9 px-4 rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                style={{ backgroundColor: surface, color: fg, border: `1px solid ${border}` }}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" style={{ color: kit.primaryHex }} />
+                <span>Create 3-Board Brand Book</span>
               </button>
 
               <button
@@ -451,7 +468,7 @@ export function BrandKitModal({
                 style={{ backgroundColor: well, color: fg, border: `1px solid ${border}` }}
               >
                 <Sparkles className="w-3.5 h-3.5" style={{ color: kit.primaryHex }} />
-                <span>Apply Brand Kit to Current Canvas Only</span>
+                <span>Apply Colors &amp; Fonts Only</span>
               </button>
             </div>
           </div>

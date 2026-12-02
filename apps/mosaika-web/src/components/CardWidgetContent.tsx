@@ -1,3 +1,4 @@
+import { Film, ImagePlus, Layers, Upload } from 'lucide-react';
 import { parseChecklistBlock, parseKpiBlock } from '../cardBlocks.js';
 import type { StudioCard } from '../studioHost.js';
 import type { FontPairingSpec } from '../visualCraft.js';
@@ -22,6 +23,7 @@ export interface CardWidgetContentProps {
   align: 'tl' | 'bl' | 'center' | 'split';
   fontSpec: FontPairingSpec;
   morphPulse?: number;
+  onPickMedia?: (kind: 'image' | 'video') => void;
 }
 
 export function CardWidgetContent({
@@ -31,10 +33,145 @@ export function CardWidgetContent({
   align,
   fontSpec,
   morphPulse = 0,
+  onPickMedia,
 }: CardWidgetContentProps) {
   const trimmed = card.text.trim();
   const blockType = card.blockType ?? 'text';
   const accentColor = card.role === 'hero' ? card.style.textColorHex : brandAccentHex;
+
+  if (blockType === 'image') {
+    const hasImg = Boolean(card.imageDataUrl || (card.images && card.images.length > 0));
+    const lines = trimmed.split(/\r?\n/).filter(Boolean);
+    const title = lines[0] ?? 'Image Placeholder';
+    const sub = lines.slice(1).join(' ');
+    if (!hasImg) {
+      return (
+        <div className="flex flex-col justify-between flex-1 w-full h-full gap-2">
+          <button
+            type="button"
+            data-testid={`placeholder-pick-image-${card.slotId}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPickMedia?.('image');
+            }}
+            className="flex-1 w-full rounded-xl flex flex-col items-center justify-center gap-2 p-4 text-center cursor-pointer transition-colors hover:bg-black/5"
+            style={{
+              border: `1.5px dashed ${card.role === 'hero' ? 'rgba(255,255,255,0.42)' : 'rgba(128,128,128,0.38)'}`,
+              backgroundColor: card.role === 'hero' ? 'rgba(255,255,255,0.08)' : 'rgba(128,128,128,0.04)',
+            }}
+          >
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{
+                backgroundColor: card.role === 'hero' ? 'rgba(255,255,255,0.18)' : `${brandAccentHex}18`,
+                color: accentColor,
+              }}
+            >
+              <ImagePlus className="w-5 h-5" />
+            </span>
+            <span className="text-[13px] font-semibold">Click to add image</span>
+            <span className="text-[10.5px] opacity-60">PNG, JPG, WebP, or SVG · Drag &amp; drop</span>
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-col justify-end flex-1 w-full">
+        {title && title !== 'Visual Highlight' && (
+          <div
+            style={{
+              fontFamily: fontSpec.headingFamily,
+              fontSize: `${Math.max(15, Math.round(headlineSize * 0.85))}px`,
+              fontWeight: fontSpec.headingWeight,
+              textShadow: '0 2px 10px rgba(0,0,0,0.4)',
+            }}
+          >
+            {title}
+          </div>
+        )}
+        {sub && !sub.startsWith('Click to add') && (
+          <div
+            style={{
+              marginTop: '3px',
+              fontSize: `${Math.max(11, Math.round(headlineSize * 0.5))}px`,
+              opacity: 0.85,
+              textShadow: '0 1px 6px rgba(0,0,0,0.4)',
+            }}
+          >
+            {sub}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (blockType === 'video') {
+    const hasVideo = Boolean(card.videoUrl);
+    const lines = trimmed.split(/\r?\n/).filter(Boolean);
+    const title = lines[0] ?? 'Video Placeholder';
+    const sub = lines.slice(1).join(' ');
+    if (!hasVideo) {
+      return (
+        <div className="flex flex-col justify-between flex-1 w-full h-full gap-2">
+          <button
+            type="button"
+            data-testid={`placeholder-pick-video-${card.slotId}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPickMedia?.('video');
+            }}
+            className="flex-1 w-full rounded-xl flex flex-col items-center justify-center gap-2 p-4 text-center cursor-pointer transition-colors hover:bg-black/5"
+            style={{
+              border: `1.5px dashed ${card.role === 'hero' ? 'rgba(255,255,255,0.42)' : 'rgba(128,128,128,0.38)'}`,
+              backgroundColor: card.role === 'hero' ? 'rgba(255,255,255,0.08)' : 'rgba(128,128,128,0.04)',
+            }}
+          >
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{
+                backgroundColor: card.role === 'hero' ? 'rgba(255,255,255,0.18)' : `${brandAccentHex}18`,
+                color: accentColor,
+              }}
+            >
+              <Film className="w-5 h-5" />
+            </span>
+            <span className="text-[13px] font-semibold">Click to add video</span>
+            <span className="text-[10.5px] opacity-60">Looping MP4, WebM, or MOV · Drag &amp; drop</span>
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-col justify-end flex-1 w-full">
+        {title && title !== 'Motion Clip' && (
+          <div
+            style={{
+              fontFamily: fontSpec.headingFamily,
+              fontSize: `${Math.max(15, Math.round(headlineSize * 0.85))}px`,
+              fontWeight: fontSpec.headingWeight,
+              textShadow: '0 2px 10px rgba(0,0,0,0.45)',
+            }}
+          >
+            {title}
+          </div>
+        )}
+        {sub && !sub.startsWith('Click to add') && (
+          <div
+            style={{
+              marginTop: '3px',
+              fontSize: `${Math.max(11, Math.round(headlineSize * 0.5))}px`,
+              opacity: 0.85,
+              textShadow: '0 1px 6px rgba(0,0,0,0.45)',
+            }}
+          >
+            {sub}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (blockType === 'kpi' && trimmed.length > 0) {
     const kpi = parseKpiBlock(trimmed);
@@ -330,21 +467,85 @@ export function CardWidgetContent({
     const sub = lines.slice(1).join(' ');
 
     const ScreenFallback = (
-      <div
-        className="w-full h-full flex flex-col gap-2 p-3"
+      <button
+        type="button"
+        data-testid={`placeholder-pick-mockup-${card.slotId}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onPickMedia?.('image');
+        }}
+        className="w-full h-full flex flex-col items-center justify-center gap-1.5 p-3 text-center cursor-pointer transition-colors hover:bg-black/5"
         style={{
-          background: `linear-gradient(145deg, ${brandAccentHex}18 0%, rgba(255,255,255,0.92) 100%)`,
+          backgroundColor: 'rgba(128,128,128,0.04)',
           color: '#18181B',
         }}
       >
-        <div className="h-2.5 w-1/3 rounded-full" style={{ backgroundColor: brandAccentHex, opacity: 0.75 }} />
-        <div className="grid grid-cols-2 gap-1.5 flex-1">
-          <div className="rounded-lg bg-black/5 border border-black/5" />
-          <div className="rounded-lg bg-black/5 border border-black/5" />
-          <div className="col-span-2 rounded-lg border border-black/5" style={{ backgroundColor: `${brandAccentHex}18` }} />
-        </div>
-      </div>
+        <Upload className="w-4 h-4 opacity-70" style={{ color: brandAccentHex }} />
+        <span className="text-[11px] font-semibold">Click to add screen</span>
+      </button>
     );
+
+    if (device === 'none') {
+      return (
+        <div className="flex flex-col justify-between flex-1 w-full h-full gap-2.5 overflow-hidden">
+          {!card.imageDataUrl ? (
+            <button
+              type="button"
+              data-testid={`placeholder-pick-mockup-${card.slotId}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onPickMedia?.('image');
+              }}
+              className="flex-1 w-full rounded-xl flex flex-col items-center justify-center gap-2 p-4 text-center cursor-pointer transition-colors hover:bg-black/5"
+              style={{
+                border: `1.5px dashed ${card.role === 'hero' ? 'rgba(255,255,255,0.42)' : 'rgba(128,128,128,0.38)'}`,
+                backgroundColor: card.role === 'hero' ? 'rgba(255,255,255,0.08)' : 'rgba(128,128,128,0.04)',
+              }}
+            >
+              <span
+                className="w-10 h-10 rounded-xl flex items-center justify-center"
+                style={{
+                  backgroundColor: card.role === 'hero' ? 'rgba(255,255,255,0.18)' : `${brandAccentHex}18`,
+                  color: accentColor,
+                }}
+              >
+                <Layers className="w-5 h-5" />
+              </span>
+              <span className="text-[13px] font-semibold">Click to add mockup</span>
+              <span className="text-[10.5px] opacity-60">
+                Your own 3D render, PNG, SVG, or screenshot
+              </span>
+            </button>
+          ) : (
+            <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+              <img
+                src={card.imageDataUrl}
+                alt={title}
+                className="max-w-full max-h-full rounded-lg"
+                style={{
+                  objectFit: card.mediaFit === 'cover' ? 'cover' : 'contain',
+                  objectPosition: `${card.mediaFocalX ?? 50}% ${card.mediaFocalY ?? 50}%`,
+                }}
+              />
+            </div>
+          )}
+          {title && title !== 'Product Showcase' && (
+            <div
+              className="shrink-0"
+              style={{
+                fontFamily: fontSpec.headingFamily,
+                fontSize: `${Math.max(13, Math.round(headlineSize * 0.72))}px`,
+                fontWeight: fontSpec.headingWeight,
+              }}
+            >
+              {title}
+            </div>
+          )}
+        </div>
+      );
+    }
 
     return (
       <div className="flex flex-col justify-between flex-1 w-full h-full overflow-hidden">
@@ -921,13 +1122,25 @@ export function CardWidgetContent({
     return (
       <div className="flex flex-col justify-between flex-1 w-full h-full gap-2">
         <div
-          className="flex-1 rounded-xl relative flex items-center justify-center p-4 overflow-hidden min-h-[84px]"
+          onPointerDown={(e) => {
+            if (!card.imageDataUrl && onPickMedia) e.stopPropagation();
+          }}
+          onClick={(e) => {
+            if (!card.imageDataUrl && onPickMedia) {
+              e.stopPropagation();
+              onPickMedia('image');
+            }
+          }}
+          className={`flex-1 rounded-xl relative flex items-center justify-center p-4 overflow-hidden min-h-[84px] ${
+            !card.imageDataUrl && onPickMedia ? 'cursor-pointer hover:opacity-90' : ''
+          }`}
           style={{
             border: '1.5px dashed rgba(128,128,128,0.34)',
             backgroundImage:
               'linear-gradient(to right, rgba(128,128,128,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(128,128,128,0.08) 1px, transparent 1px)',
             backgroundSize: '20px 20px',
           }}
+          title={!card.imageDataUrl && onPickMedia ? 'Click to upload your logo PNG or SVG' : undefined}
         >
           <span className="absolute top-1.5 left-2 text-[9px] font-mono opacity-55">1×</span>
           <span className="absolute bottom-1.5 right-2 text-[9px] font-mono opacity-55">1×</span>

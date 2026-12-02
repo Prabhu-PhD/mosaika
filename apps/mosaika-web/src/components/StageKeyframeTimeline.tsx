@@ -278,7 +278,7 @@ export function StageKeyframeTimeline({
                   onChange={(e) => onSetSnapOptions({ snapToBento: e.target.checked })}
                   className="rounded accent-blue-600 cursor-pointer"
                 />
-                <span>Snap to Bento</span>
+                <span>Auto-Arrange</span>
               </label>
             </div>
           )}
@@ -289,10 +289,10 @@ export function StageKeyframeTimeline({
             onClick={() => onSnapToBento(true)}
             className="h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
             style={{ backgroundColor: well, color: fg, border: `1px solid ${border}` }}
-            title="Arrange on-stage cards into a clean Bento layout inside the outer margin at this timestamp"
+            title="Arrange on-stage cards into a balanced grid inside the outer margin"
           >
             <LayoutGrid className="w-3 h-3" />
-            <span>Snap Bento</span>
+            <span>Auto-Arrange</span>
           </button>
 
           <button

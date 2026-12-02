@@ -169,6 +169,34 @@ function buildTextRuns(
     ];
   }
 
+  if (card.blockType === 'typography') {
+    const tLines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return [
+      {
+        text: `${tLines[0] ?? 'Typography'}  ·  ${tLines[1] ?? ''}`.trim(),
+        options: { bold: true, fontSize: bodyPt, color: fontColor, fontFace: 'Segoe UI', breakLine: true },
+      },
+      {
+        text: tLines[2] ?? 'Aa Bb Cc',
+        options: { bold: true, fontSize: 30, color: fontColor, fontFace: 'Georgia', breakLine: true },
+      },
+      {
+        text: tLines[3] ?? 'Display 48 · Headline 24 · Body 15',
+        options: { fontSize: 10.5, color: fontColor, fontFace: 'Consolas' },
+      },
+    ];
+  }
+
+  if (card.blockType === 'palette') {
+    const pLines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return [
+      {
+        text: pLines[0] ?? 'Color System',
+        options: { bold: true, fontSize: headPt, color: fontColor, fontFace: 'Segoe UI' },
+      },
+    ];
+  }
+
   if (card.blockType === 'qr') {
     const qr = parseQrBlock(trimmed);
     return [
@@ -293,16 +321,21 @@ function buildPresentation(snapshots: readonly StudioSnapshot[]): PptxGenJS {
       slide.addShape(shapeType, shapeProps);
 
       if (card.imageDataUrl) {
+        const isContainedAsset = card.blockType === 'logo' || card.blockType === 'mockup';
         slide.addImage({
           data: card.imageDataUrl,
-          x,
-          y,
-          w,
-          h,
-          rounding: isCircle,
-          sizing: { type: 'cover', w, h },
+          x: isContainedAsset ? +(x + w * 0.14).toFixed(4) : x,
+          y: isContainedAsset ? +(y + h * 0.14).toFixed(4) : y,
+          w: isContainedAsset ? +(w * 0.72).toFixed(4) : w,
+          h: isContainedAsset ? +(h * 0.62).toFixed(4) : h,
+          rounding: isCircle && !isContainedAsset,
+          sizing: {
+            type: isContainedAsset ? 'contain' : 'cover',
+            w: isContainedAsset ? +(w * 0.72).toFixed(4) : w,
+            h: isContainedAsset ? +(h * 0.62).toFixed(4) : h,
+          },
         });
-        if (card.hasScrim) {
+        if (card.hasScrim && !isContainedAsset) {
           slide.addShape(shapeType, {
             x,
             y,
@@ -311,6 +344,45 @@ function buildPresentation(snapshots: readonly StudioSnapshot[]): PptxGenJS {
             ...(shapeType === pptx.ShapeType.roundRect ? { rectRadius } : {}),
             fill: { color: '000000', transparency: 58 },
             line: { type: 'none' },
+          });
+        }
+      }
+
+      // Native editable PowerPoint color swatch chips for Brand Palette cards
+      if (card.blockType === 'palette') {
+        const pLines = (card.text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(1, 5);
+        const swatches = pLines.map((ln) => {
+          const [lbl, rawHex] = ln.split('|').map((s) => s.trim());
+          const m = (rawHex || ln).match(/#[0-9a-fA-F]{6}/);
+          return { label: lbl || 'Color', hex: stripHash(m ? m[0] : snapshot.brandAccentHex) };
+        });
+        if (swatches.length > 0) {
+          const padIn = 0.22;
+          const swTop = +(y + 0.56).toFixed(4);
+          const swH = +Math.max(0.35, h - 0.92).toFixed(4);
+          const gapIn = 0.1;
+          const swW = +Math.max(0.25, (w - padIn * 2 - gapIn * (swatches.length - 1)) / swatches.length).toFixed(4);
+          swatches.forEach((sw, si) => {
+            const sx = +(x + padIn + si * (swW + gapIn)).toFixed(4);
+            slide.addShape(pptx.ShapeType.roundRect, {
+              x: sx,
+              y: swTop,
+              w: swW,
+              h: swH,
+              rectRadius: 0.08,
+              fill: { color: sw.hex },
+              line: { color: '94A3B8', pt: 0.5, transparency: 70 },
+            });
+            slide.addText(`${sw.label}\n#${sw.hex}`, {
+              x: sx,
+              y: +(swTop + swH + 0.03).toFixed(4),
+              w: swW,
+              h: 0.3,
+              fontSize: 7.5,
+              color: stripHash(card.style.textColorHex || '#111827'),
+              fontFace: 'Consolas',
+              margin: 0,
+            });
           });
         }
       }

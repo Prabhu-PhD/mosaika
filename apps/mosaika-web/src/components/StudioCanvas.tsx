@@ -163,6 +163,9 @@ export function StudioCanvas({
 }: StudioCanvasProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const cardImgPickerRef = useRef<HTMLInputElement | null>(null);
+  const cardVidPickerRef = useRef<HTMLInputElement | null>(null);
+  const pickerCardIdRef = useRef<string | null>(null);
   const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 1020, h: 700 });
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [renamingBoard, setRenamingBoard] = useState(false);
@@ -448,6 +451,37 @@ export function StudioCanvas({
   const uiScaleInv = Math.max(0.75, Math.min(2.6, 1 / Math.max(0.25, effectiveScale)));
   const badgeFontPx = Math.round(11 * uiScaleInv);
 
+  const handlePickedImageInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const cardId = pickerCardIdRef.current;
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (!cardId || files.length === 0) return;
+    const dataUrls = await Promise.all(
+      files.map(
+        (f) =>
+          new Promise<string>((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result ?? ''));
+            r.onerror = () => reject(new Error('Could not read file.'));
+            r.readAsDataURL(f);
+          })
+      )
+    );
+    if (onAddCardImages) {
+      onAddCardImages(cardId, dataUrls);
+    } else if (dataUrls[0]) {
+      onSetCardImage(cardId, dataUrls[0]);
+    }
+  };
+
+  const handlePickedVideoInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const cardId = pickerCardIdRef.current;
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!cardId || !file || !onSetCardVideo) return;
+    onSetCardVideo(cardId, URL.createObjectURL(file), file.name);
+  };
+
   // Mobile Responsive Preview Frame (Wave 4 #13)
   if (previewMode === 'mobile') {
     const mobileCards = [...snapshot.cards].sort((a, b) => {
@@ -489,6 +523,21 @@ export function StudioCanvas({
           onSelectCards([]);
         }}
       >
+        <input
+          ref={cardImgPickerRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => void handlePickedImageInput(e)}
+        />
+        <input
+          ref={cardVidPickerRef}
+          type="file"
+          accept="video/*"
+          className="hidden"
+          onChange={handlePickedVideoInput}
+        />
         <div
           className="flex items-center justify-between mb-2 px-1 text-[11px] font-mono tracking-tight"
           style={{ width: 390, color: isDarkTheme ? '#71717A' : '#64748B' }}
@@ -1400,6 +1449,18 @@ export function StudioCanvas({
                             headlineSize={headlineSize}
                             align={align}
                             fontSpec={fontSpec}
+                            onPickMedia={
+                              readOnly
+                                ? undefined
+                                : (kind) => {
+                                    pickerCardIdRef.current = card.id;
+                                    if (kind === 'video') {
+                                      cardVidPickerRef.current?.click();
+                                    } else {
+                                      cardImgPickerRef.current?.click();
+                                    }
+                                  }
+                            }
                             morphPulse={
                               isMorphingLive && snapshot.motionSettings.animateMetrics && morphFrame
                                 ? morphFrame.focusedSlotId === card.slotId
@@ -1870,6 +1931,21 @@ export function StudioCanvas({
             </div>
           </div>
         )}
+        <input
+          ref={cardImgPickerRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => void handlePickedImageInput(e)}
+        />
+        <input
+          ref={cardVidPickerRef}
+          type="file"
+          accept="video/*"
+          className="hidden"
+          onChange={handlePickedVideoInput}
+        />
       </div>
   );
 

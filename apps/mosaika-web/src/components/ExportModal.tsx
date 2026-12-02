@@ -623,7 +623,7 @@ export function ExportModal({
                       </div>
                     </div>
                     <p className="text-[11px] mt-1 leading-relaxed" style={{ color: muted }}>
-                      Crisp raster at {snapshot.canvasWidth * pngScale} ×{' '}
+                      High-resolution image at {snapshot.canvasWidth * pngScale} ×{' '}
                       {snapshot.canvasHeight * pngScale} px.
                     </p>
                     {pngError && <p className="text-[11px] text-red-500 mt-1">{pngError}</p>}
@@ -656,7 +656,7 @@ export function ExportModal({
                       <span>Vector SVG</span>
                     </div>
                     <p className="text-[11px] mt-1 leading-relaxed" style={{ color: muted }}>
-                      Pure vector primitives for Figma, Illustrator, or Framer.
+                      Editable vector file ready for Figma or Illustrator.
                     </p>
                   </div>
                   <button
@@ -842,9 +842,9 @@ export function ExportModal({
             style={{ backgroundColor: well, border: `1px solid ${border}` }}
           >
             <div className="min-w-0">
-              <p className="text-[12px] font-semibold">Zero-Backend Share Link</p>
+              <p className="text-[12px] font-semibold">Shareable Link</p>
               <p className="text-[11px] truncate" style={{ color: muted }}>
-                Encodes your complete grid, widgets, backdrop &amp; Hover FX right in the URL hash.
+                Share this layout with a single URL — no login or account required.
               </p>
             </div>
             <button

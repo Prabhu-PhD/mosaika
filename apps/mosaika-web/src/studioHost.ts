@@ -51,6 +51,7 @@ import {
   saveBlueprintToLibrary,
 } from '@bento/ui';
 import {
+  buildBrandBookBoards,
   buildBrandGuidelineBentoCards,
   DEFAULT_BRAND_KIT,
   type BrandKit,
@@ -2014,6 +2015,81 @@ export class WebStudioHost implements IBentoHost {
     }
 
     this.cascadeThemeSyncFromSlideIndex(this.activeSlideIndex);
+    this.persistToLocalStorage();
+    this.emitChange(true);
+    return { isDark: kit.isDark };
+  }
+
+  /**
+   * Generates a complete 3-Board Brand Book (Identity & Logo -> Color & Typography -> Applications)
+   * linked with Theme Sync connectors and clickable Image/Mockup/Video placeholders.
+   */
+  public applyBrandBook(kit: BrandKit): { isDark: boolean } {
+    this.pushUndo();
+    this.studioMode = 'boards';
+    this.stagePlaying = false;
+    this.brandKit = { ...kit, guidelines: [...kit.guidelines] };
+    this.isDarkTheme = kit.isDark;
+    this.brandAccentHex = kit.primaryHex;
+    this.canvasBgHex = kit.surfaceHex;
+    this.fontPairing = kit.fontPairing;
+    this.cornerStyle = kit.cornerStyle;
+    this.canvasPadding = Math.max(8, Math.min(72, Math.round(kit.outerMargin)));
+    this.backdrop = kit.isDark ? 'dusk' : 'paper';
+
+    const rect = computeArtboardContentRect(
+      this.canvasWidth,
+      this.canvasHeight,
+      this.canvasPadding
+    );
+    const boardSpecs = buildBrandBookBoards(kit);
+    const nextSlides: StudioSlideRecord[] = [];
+    const gapX = 200;
+
+    boardSpecs.forEach((spec, idx) => {
+      const created = createIntentBentoDocument(rect, 'editorial-story', {
+        count: spec.count,
+        gutterPt: 16,
+        radiusPt: kit.cornerStyle === 'squircle' ? 20 : 10,
+        seed: spec.seed,
+        stylePreset: 'soft-modern',
+        hierarchyMode: 'hero-accent',
+      });
+      if (!created.ok) return;
+      this.applyCardSeedsToDocument(created.value, spec.cards);
+      if (kit.logoDataUrl) {
+        const logoCard = this.cards.find((c) => c.blockType === 'logo');
+        if (logoCard) {
+          logoCard.imageDataUrl = kit.logoDataUrl;
+          logoCard.hasScrim = false;
+        }
+      }
+      const rec = this.captureCurrentSlideRecord(undefined, spec.title);
+      rec.customTitle = true;
+      rec.boardX = idx * (this.canvasWidth + gapX);
+      rec.boardY = 0;
+      nextSlides.push(rec);
+    });
+
+    if (nextSlides.length === 0) return { isDark: kit.isDark };
+
+    this.slides = nextSlides;
+    this.activeSlideIndex = 0;
+    this.loadSlideRecordIntoActiveCanvas(this.slides[0]!);
+    this.connectors = [];
+    for (let i = 0; i < this.slides.length - 1; i++) {
+      this.connectors.push({
+        id: `conn_${this.connectorSeq++}`,
+        fromId: this.slides[i]!.id,
+        fromPort: 'right',
+        toId: this.slides[i + 1]!.id,
+        toPort: 'left',
+        label: 'Next',
+        syncTheme: true,
+        transition: 'slide',
+      });
+    }
+    this.stickyNotes = [];
     this.persistToLocalStorage();
     this.emitChange(true);
     return { isDark: kit.isDark };

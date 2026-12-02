@@ -330,7 +330,7 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     const svg = exportToSvg(snap);
     expect(svg).toContain('<pattern id="pat-');
     expect(svg).toContain('#0D0F14'); // Code terminal background
-    expect(svg).toContain('Scan to try Mosaika Studio');
+    expect(svg).toContain('Scan to open link');
     expect(svg).not.toContain('<foreignObject');
 
     const html = exportToHtmlTailwind(snap);
@@ -768,15 +768,15 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
 
     // Export parity: SVG, HTML (with embedded slideshow crossfade script), and React TSX
     const svg = exportToSvg(snap);
-    expect(svg).toContain('Performance Benchmark');
-    expect(svg).toContain('Studio Highlights');
+    expect(svg).toContain('Performance Comparison');
+    expect(svg).toContain('Highlights');
     const html = exportToHtmlTailwind(snap);
     expect(html).toContain('mosaika-slideshow');
-    expect(html).toContain('Performance Benchmark');
-    expect(html).toContain('Infinite Canvas');
+    expect(html).toContain('Performance Comparison');
+    expect(html).toContain('Motion Stage');
     const tsx = exportToReactFramerMotion(snap);
-    expect(tsx).toContain('Performance Benchmark');
-    expect(tsx).toContain('Studio Highlights');
+    expect(tsx).toContain('Performance Comparison');
+    expect(tsx).toContain('Highlights');
 
     // 4. Smart Functional Node: Sync Theme cascades Brand Accent & Font Pairing downstream!
     host.addBlankArtboard('ig-square'); // index 1
@@ -1195,5 +1195,50 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     expect(lastCard.keyframes).toHaveLength(2);
     expect(lastCard.keyframes![1]!.easing).toBe('linear');
     expect(lastCard.keyframes![1]!.x).toBeLessThan(lastCard.keyframes![0]!.x);
+
+    // 5. Stage keyframe animations export into React + Framer Motion (.tsx)
+    const stageTsx = exportToReactFramerMotion(afterMarquee);
+    expect(stageTsx).toContain('initial={{');
+    expect(stageTsx).toContain('transition={{');
+  });
+
+  it('supports Placeholder cards (image, video, frameless mockup), 3-Board Brand Book, and Brand card SVG/HTML/React/PPTX export parity', async () => {
+    const kit = parseBrandDocument(SAMPLE_BRAND_DOCUMENTS[0]!.document);
+    const host = new WebStudioHost({ startBlank: true });
+
+    // 1. 3-Board Brand Book creates 3 linked boards with clickable Image, Mockup & Video placeholders
+    const bookRes = host.applyBrandBook(kit);
+    expect(bookRes.isDark).toBe(false);
+    const bookSnap = host.getSnapshot();
+    expect(bookSnap.studioMode).toBe('boards');
+    expect(bookSnap.slides).toHaveLength(3);
+    expect(bookSnap.connectors).toHaveLength(2);
+    expect(bookSnap.connectors[0]!.syncTheme).toBe(true);
+
+    const allBookSnaps = host.getAllSlideSnapshots();
+    const allBlockTypes = new Set(allBookSnaps.flatMap((s) => s.cards.map((c) => c.blockType)));
+    expect(allBlockTypes.has('palette')).toBe(true);
+    expect(allBlockTypes.has('typography')).toBe(true);
+    expect(allBlockTypes.has('logo')).toBe(true);
+    expect(allBlockTypes.has('image')).toBe(true);
+    expect(allBlockTypes.has('mockup')).toBe(true);
+    expect(allBlockTypes.has('video')).toBe(true);
+
+    // 2. Brand cards (Board 2: Palette + Typography; Board 1: Logo) export cleanly to SVG, HTML, React & PPTX
+    const board2Snap = allBookSnaps[1]!;
+    const svg = exportToSvg(board2Snap);
+    expect(svg).toContain('#059669');
+    expect(svg).toContain('Aa Bb Cc');
+
+    const html = exportToHtmlTailwind(board2Snap);
+    expect(html).toContain('#059669');
+    expect(html).toContain('Aa Bb Cc');
+
+    const tsx = exportToReactFramerMotion(board2Snap);
+    expect(tsx).toContain('#059669');
+    expect(tsx).toContain('Aa Bb Cc');
+
+    const pptxBytes = await exportDeckToPptxBytes(allBookSnaps);
+    expect(pptxBytes.length).toBeGreaterThan(2000);
   });
 });

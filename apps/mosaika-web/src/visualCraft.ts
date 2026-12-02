@@ -102,8 +102,8 @@ export interface FontPairingSpec {
 export const FONT_PAIRINGS: readonly FontPairingSpec[] = [
   {
     id: 'swiss',
-    label: 'Swiss',
-    caption: 'Inter Neo-Grotesk',
+    label: 'Clean',
+    caption: 'Modern Sans (Inter)',
     headingFamily: "'Inter', -apple-system, 'Segoe UI', sans-serif",
     bodyFamily: "'Inter', -apple-system, 'Segoe UI', sans-serif",
     headingWeight: 650,
@@ -111,8 +111,8 @@ export const FONT_PAIRINGS: readonly FontPairingSpec[] = [
   },
   {
     id: 'editorial',
-    label: 'Editorial',
-    caption: 'Instrument Serif + Inter',
+    label: 'Classic',
+    caption: 'Serif + Clean Sans',
     headingFamily: "'Instrument Serif', Georgia, serif",
     bodyFamily: "'Inter', -apple-system, sans-serif",
     headingWeight: 400,
@@ -120,8 +120,8 @@ export const FONT_PAIRINGS: readonly FontPairingSpec[] = [
   },
   {
     id: 'tech',
-    label: 'Tech',
-    caption: 'Space Grotesk + Mono',
+    label: 'Modern',
+    caption: 'Geometric + Mono',
     headingFamily: "'Space Grotesk', -apple-system, sans-serif",
     bodyFamily: "'JetBrains Mono', ui-monospace, monospace",
     headingWeight: 600,
@@ -129,8 +129,8 @@ export const FONT_PAIRINGS: readonly FontPairingSpec[] = [
   },
   {
     id: 'display',
-    label: 'Display',
-    caption: 'Bricolage + Jakarta',
+    label: 'Bold',
+    caption: 'Expressive Display',
     headingFamily: "'Bricolage Grotesque', -apple-system, sans-serif",
     bodyFamily: "'Plus Jakarta Sans', -apple-system, sans-serif",
     headingWeight: 700,

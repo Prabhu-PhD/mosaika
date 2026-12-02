@@ -23,8 +23,8 @@ export interface StylePresetDefinition {
 export const STYLE_PRESETS: readonly StylePresetDefinition[] = [
   {
     id: 'soft-modern',
-    label: 'Soft Modern',
-    description: 'Soft tinted card surface with hairline border',
+    label: 'Clean Soft',
+    description: 'Soft tinted cards with subtle border',
     defaultRadiusPt: 16,
     swatchFillHex: '#F4F5F7',
     swatchBorderHex: '#D1D5DB',
@@ -32,8 +32,8 @@ export const STYLE_PRESETS: readonly StylePresetDefinition[] = [
   },
   {
     id: 'swiss-editorial',
-    label: 'Swiss Editorial',
-    description: 'Crisp architectural cards with sharp 2pt corners',
+    label: 'Sharp Crisp',
+    description: 'Clean white cards with crisp corners',
     defaultRadiusPt: 2,
     swatchFillHex: '#FFFFFF',
     swatchBorderHex: '#9CA3AF',
@@ -41,8 +41,8 @@ export const STYLE_PRESETS: readonly StylePresetDefinition[] = [
   },
   {
     id: 'elevated-cards',
-    label: 'Elevated Cards',
-    description: 'Pure white floating cards with soft depth shadow',
+    label: 'Floating',
+    description: 'White cards with a soft drop shadow',
     defaultRadiusPt: 14,
     swatchFillHex: '#FFFFFF',
     swatchBorderHex: '#E2E8F0',
@@ -50,8 +50,8 @@ export const STYLE_PRESETS: readonly StylePresetDefinition[] = [
   },
   {
     id: 'dark-surface',
-    label: 'Dark Surface',
-    description: 'High-contrast charcoal cards for dark slides',
+    label: 'Dark',
+    description: 'High-contrast dark cards',
     defaultRadiusPt: 14,
     swatchFillHex: '#18181B',
     swatchBorderHex: '#3F3F46',
@@ -60,8 +60,8 @@ export const STYLE_PRESETS: readonly StylePresetDefinition[] = [
   },
   {
     id: 'tonal-flat',
-    label: 'Tonal Flat',
-    description: 'Borderless soft accent tint surfaces',
+    label: 'Soft Tint',
+    description: 'Borderless color-tinted cards',
     defaultRadiusPt: 12,
     swatchFillHex: '#EEF2FF',
     swatchBorderHex: '#EEF2FF',
@@ -69,8 +69,8 @@ export const STYLE_PRESETS: readonly StylePresetDefinition[] = [
   },
   {
     id: 'wireframe',
-    label: 'Wireframe',
-    description: 'Transparent dashed blueprint layout guides',
+    label: 'Outline',
+    description: 'Dashed placeholder outlines',
     defaultRadiusPt: 8,
     swatchFillHex: 'transparent',
     swatchBorderHex: '#64748B',

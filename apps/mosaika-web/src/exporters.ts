@@ -571,6 +571,72 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
             pillsSvg +
             `</g>`
         );
+      } else if (card.blockType === 'palette') {
+        const pLines = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const title = pLines[0] ?? 'Color System';
+        const swatches = pLines.slice(1).map((ln) => {
+          const [lbl, rawHex] = ln.split('|').map((s) => s.trim());
+          const m = (rawHex || ln).match(/#[0-9a-fA-F]{6}/);
+          return { label: lbl || (m ? m[0] : 'Color'), hex: m ? m[0].toUpperCase() : snapshot.brandAccentHex };
+        }).slice(0, 5);
+        const list = swatches.length > 0 ? swatches : [{ label: 'Primary', hex: snapshot.brandAccentHex }];
+        const boxX = card.rect.left + padLeft;
+        const boxY = card.rect.top + padTop + fontSize + 14;
+        const boxW = Math.max(60, card.rect.width - padLeft - padRight);
+        const boxH = Math.max(48, card.rect.height - (boxY - card.rect.top) - padBottom - 26);
+        const gap = 10;
+        const swW = (boxW - gap * (list.length - 1)) / list.length;
+        const swSvg = list.map((sw, i) => {
+          const sx = boxX + i * (swW + gap);
+          return (
+            `<rect x="${sx.toFixed(1)}" y="${boxY.toFixed(1)}" width="${swW.toFixed(1)}" height="${boxH.toFixed(1)}" rx="10" fill="${escapeXml(sw.hex)}" stroke="rgba(128,128,128,0.22)" stroke-width="1"/>` +
+            `<text x="${sx.toFixed(1)}" y="${(boxY + boxH + 15).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="11" font-weight="600" font-family="Inter, sans-serif">${escapeXml(sw.label)}</text>` +
+            `<text x="${sx.toFixed(1)}" y="${(boxY + boxH + 28).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="10" opacity="0.65" font-family="monospace">${escapeXml(sw.hex)}</text>`
+          );
+        }).join('');
+        cardParts.push(
+          `<g clip-path="url(#${clipId})">` +
+            `<text x="${boxX.toFixed(1)}" y="${(card.rect.top + padTop + fontSize).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="${fontSize}" font-weight="600" font-family="${escapeXml(fontSpec.headingFamily)}">${escapeXml(title)}</text>` +
+            swSvg +
+            `</g>`
+        );
+      } else if (card.blockType === 'typography') {
+        const tLines = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const title = tLines[0] ?? 'Typography';
+        const fontLabel = tLines[1] ?? fontSpec.label;
+        const specimen = tLines[2] ?? 'Aa Bb Cc';
+        const scale = tLines[3] ?? 'Display 48 · Headline 24 · Body 15';
+        const specSize = Math.max(32, Math.min(64, Math.round(fontSize * 2.2)));
+        const accent = card.role === 'hero' ? card.style.textColorHex : snapshot.brandAccentHex;
+        cardParts.push(
+          `<g clip-path="url(#${clipId})">` +
+            `<text x="${textX.toFixed(1)}" y="${(card.rect.top + padTop + fontSize).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="${fontSize}" font-weight="600" font-family="${escapeXml(fontSpec.headingFamily)}">${escapeXml(title)}</text>` +
+            `<text x="${(card.rect.left + card.rect.width - padRight).toFixed(1)}" y="${(card.rect.top + padTop + fontSize).toFixed(1)}" text-anchor="end" fill="${escapeXml(card.style.textColorHex)}" font-size="11" opacity="0.65" font-family="monospace">${escapeXml(fontLabel)}</text>` +
+            `<text x="${textX.toFixed(1)}" y="${(card.rect.top + card.rect.height * 0.58).toFixed(1)}" fill="${escapeXml(accent)}" font-size="${specSize}" font-weight="${fontSpec.headingWeight}" font-family="${escapeXml(fontSpec.headingFamily)}">${escapeXml(specimen)}</text>` +
+            `<text x="${textX.toFixed(1)}" y="${(card.rect.top + card.rect.height - padBottom - 4).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="11.5" opacity="0.72" font-family="monospace">${escapeXml(scale)}</text>` +
+            `</g>`
+        );
+      } else if (card.blockType === 'logo') {
+        const lLines = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const brandTitle = lLines[0] ?? 'Brand Mark';
+        const sub = lLines[1] ?? 'Clear-Space 1× Grid';
+        const boxX = card.rect.left + padLeft;
+        const boxY = card.rect.top + padTop;
+        const boxW = Math.max(60, card.rect.width - padLeft - padRight);
+        const boxH = Math.max(56, card.rect.height - padTop - padBottom - 26);
+        const monogram = brandTitle.split(/\s+/).map((w2) => w2[0] ?? '').join('').slice(0, 2).toUpperCase() || 'M';
+        const logoInner = card.imageDataUrl
+          ? `<image href="${escapeXml(card.imageDataUrl)}" x="${(boxX + boxW * 0.15).toFixed(1)}" y="${(boxY + boxH * 0.15).toFixed(1)}" width="${(boxW * 0.7).toFixed(1)}" height="${(boxH * 0.7).toFixed(1)}" preserveAspectRatio="xMidYMid meet"/>`
+          : `<rect x="${(boxX + boxW / 2 - 22).toFixed(1)}" y="${(boxY + boxH / 2 - 22).toFixed(1)}" width="44" height="44" rx="10" fill="${escapeXml(snapshot.brandAccentHex)}"/>` +
+            `<text x="${(boxX + boxW / 2).toFixed(1)}" y="${(boxY + boxH / 2 + 7).toFixed(1)}" text-anchor="middle" fill="#FFFFFF" font-size="18" font-weight="700" font-family="Inter, sans-serif">${escapeXml(monogram)}</text>`;
+        cardParts.push(
+          `<g clip-path="url(#${clipId})">` +
+            `<rect x="${boxX.toFixed(1)}" y="${boxY.toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH.toFixed(1)}" rx="10" fill="none" stroke="rgba(128,128,128,0.38)" stroke-dasharray="5 4" stroke-width="1.5"/>` +
+            logoInner +
+            `<text x="${boxX.toFixed(1)}" y="${(card.rect.top + card.rect.height - padBottom).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="11.5" font-weight="600" font-family="Inter, sans-serif">${escapeXml(brandTitle)}</text>` +
+            `<text x="${(boxX + boxW).toFixed(1)}" y="${(card.rect.top + card.rect.height - padBottom).toFixed(1)}" text-anchor="end" fill="${escapeXml(card.style.textColorHex)}" font-size="10" opacity="0.7" font-family="monospace">${escapeXml(sub)}</text>` +
+            `</g>`
+        );
       } else if (card.blockType === 'mockup') {
         const mLines = content.split(/\r?\n/);
         const device = resolveMockupDevice(card.widgetVariant);
@@ -904,6 +970,44 @@ export function exportToHtmlTailwind(snapshot: StudioSnapshot): string {
         `      <div class="h-28 rounded-t-lg bg-white/95 dark:bg-zinc-950 flex items-center justify-center text-[11px] font-mono text-zinc-400">${device.toUpperCase()} PREVIEW</div>`,
         `    </div>`,
       ].filter((v): v is string => Boolean(v));
+    } else if (card.blockType === 'palette') {
+      const pLines = card.text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const title = pLines[0] ?? 'Color System';
+      const swatches = pLines.slice(1).map((ln) => {
+        const [lbl, rawHex] = ln.split('|').map((s) => s.trim());
+        const m = (rawHex || ln).match(/#[0-9a-fA-F]{6}/);
+        return { label: lbl || (m ? m[0] : 'Color'), hex: m ? m[0].toUpperCase() : snapshot.brandAccentHex };
+      }).slice(0, 5);
+      innerHtml = [
+        kickerLine,
+        `    <h3 class="text-sm font-semibold">${escapeXml(title)}</h3>`,
+        `    <div class="mt-2.5 grid gap-2 flex-1" style="grid-template-columns: repeat(${Math.max(1, swatches.length)}, minmax(0, 1fr));">`,
+        ...swatches.map(
+          (sw) =>
+            `      <div class="flex flex-col gap-1"><div class="flex-1 min-h-[48px] rounded-lg border border-black/10" style="background:${sw.hex};"></div><span class="text-[10px] font-semibold">${escapeXml(sw.label)}</span><span class="text-[9px] font-mono opacity-65">${sw.hex}</span></div>`
+        ),
+        `    </div>`,
+      ].filter((v): v is string => Boolean(v));
+    } else if (card.blockType === 'typography') {
+      const tLines = card.text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      innerHtml = [
+        kickerLine,
+        `    <div class="flex items-baseline justify-between"><h3 class="text-sm font-semibold">${escapeXml(tLines[0] ?? 'Typography')}</h3><span class="text-[10px] font-mono opacity-65">${escapeXml(tLines[1] ?? fontSpec.label)}</span></div>`,
+        `    <div class="my-2 text-5xl font-bold tracking-tight" style="font-family:${escapeXml(fontSpec.headingFamily)};color:${snapshot.brandAccentHex};">${escapeXml(tLines[2] ?? 'Aa Bb Cc')}</div>`,
+        `    <p class="text-[11px] font-mono opacity-70">${escapeXml(tLines[3] ?? 'Display 48 · Headline 24 · Body 15')}</p>`,
+      ].filter((v): v is string => Boolean(v));
+    } else if (card.blockType === 'logo') {
+      const lLines = card.text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const title = lLines[0] ?? 'Brand Mark';
+      innerHtml = [
+        kickerLine,
+        `    <div class="flex-1 min-h-[72px] rounded-xl border border-dashed border-current/30 flex items-center justify-center p-4">`,
+        card.imageDataUrl
+          ? `      <img src="${escapeXml(card.imageDataUrl)}" alt="${escapeXml(title)}" class="max-h-16 max-w-full object-contain" />`
+          : `      <span class="text-lg font-bold tracking-tight">${escapeXml(title)}</span>`,
+        `    </div>`,
+        `    <div class="mt-2 flex items-center justify-between text-[11px] opacity-75"><strong>${escapeXml(title)}</strong><span class="font-mono text-[10px]">${escapeXml(lLines[1] ?? '1× Clear-Space')}</span></div>`,
+      ].filter((v): v is string => Boolean(v));
     } else {
       const lines = (card.text.trim() || card.contentHint || card.shapeName).split(/\r?\n/);
       const title = escapeXml(lines[0] ?? '');
@@ -1160,6 +1264,39 @@ export function exportToReactFramerMotion(snapshot: StudioSnapshot): string {
       ]
         .filter(Boolean)
         .join('\n');
+    } else if (card.blockType === 'palette') {
+      const pLines = card.text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const title = escapeXml(pLines[0] ?? 'Color System');
+      const swatches = pLines.slice(1).map((ln) => {
+        const [lbl, rawHex] = ln.split('|').map((s) => s.trim());
+        const m = (rawHex || ln).match(/#[0-9a-fA-F]{6}/);
+        return { label: escapeXml(lbl || (m ? m[0] : 'Color')), hex: m ? m[0].toUpperCase() : snapshot.brandAccentHex };
+      }).slice(0, 5);
+      bodyJsx = [
+        `          <h3 className="text-sm font-semibold">${title}</h3>`,
+        `          <div className="mt-3 grid gap-2 flex-1" style={{ gridTemplateColumns: "repeat(${Math.max(1, swatches.length)}, minmax(0, 1fr))" }}>`,
+        ...swatches.map(
+          (sw) =>
+            `            <div className="flex flex-col gap-1"><div className="flex-1 min-h-[48px] rounded-lg border border-black/10" style={{ backgroundColor: "${sw.hex}" }} /><span className="text-[10px] font-semibold">${sw.label}</span><span className="text-[9px] font-mono opacity-65">${sw.hex}</span></div>`
+        ),
+        `          </div>`,
+      ].join('\n');
+    } else if (card.blockType === 'typography') {
+      const tLines = card.text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      bodyJsx = [
+        `          <div className="flex items-baseline justify-between"><h3 className="text-sm font-semibold">${escapeXml(tLines[0] ?? 'Typography')}</h3><span className="text-[10px] font-mono opacity-65">${escapeXml(tLines[1] ?? fontSpec.label)}</span></div>`,
+        `          <div className="my-2 text-5xl font-bold tracking-tight" style={{ color: "${snapshot.brandAccentHex}" }}>${escapeXml(tLines[2] ?? 'Aa Bb Cc')}</div>`,
+        `          <p className="text-[11px] font-mono opacity-70">${escapeXml(tLines[3] ?? 'Display 48 · Headline 24 · Body 15')}</p>`,
+      ].join('\n');
+    } else if (card.blockType === 'logo') {
+      const lLines = card.text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const title = escapeXml(lLines[0] ?? 'Brand Mark');
+      bodyJsx = [
+        `          <div className="flex-1 min-h-[72px] rounded-xl border border-dashed border-current/30 flex items-center justify-center p-4">`,
+        `            <span className="text-lg font-bold tracking-tight">${title}</span>`,
+        `          </div>`,
+        `          <div className="mt-2 flex items-center justify-between text-[11px] opacity-75"><strong>${title}</strong><span className="font-mono text-[10px]">${escapeXml(lLines[1] ?? '1× Clear-Space')}</span></div>`,
+      ].join('\n');
     } else {
       const lines = (card.text.trim() || card.shapeName).split(/\r?\n/);
       const title = escapeXml(lines[0] ?? '');
@@ -1180,11 +1317,42 @@ export function exportToReactFramerMotion(snapshot: StudioSnapshot): string {
       ? `gridColumn: 'span ${colSpan} / span ${colSpan}', gridRow: 'span ${rowSpan} / span ${rowSpan}', `
       : '';
 
+    // Emit Stage keyframe initial/animate props when card has Stage keyframes!
+    let motionPropsLines: string[];
+    if (snapshot.studioMode === 'stage' && card.keyframes && card.keyframes.length >= 2) {
+      const sortedKf = [...card.keyframes].sort((a, b) => a.timeSec - b.timeSec);
+      const k0 = sortedKf[0]!;
+      const k1 = sortedKf[1]!;
+      const dx = Math.round(k0.x - k1.x);
+      const dy = Math.round(k0.y - k1.y);
+      const delay = Math.max(0, Number(k0.timeSec.toFixed(2)));
+      const dur = Math.max(0.25, Number((k1.timeSec - k0.timeSec).toFixed(2)));
+      const easeProp =
+        k1.easing === 'linear'
+          ? `"linear"`
+          : k1.easing === 'ease-in'
+            ? `"easeIn"`
+            : k1.easing === 'ease-in-out'
+              ? `"easeInOut"`
+              : k1.easing === 'spring'
+                ? `[0.34, 1.56, 0.64, 1]`
+                : `[0.22, 1, 0.36, 1]`;
+      motionPropsLines = [
+        `          initial={{ x: ${dx}, y: ${dy}, opacity: ${k0.opacity}, scale: ${k0.scale} }}`,
+        `          animate={{ x: 0, y: 0, opacity: ${k1.opacity}, scale: ${k1.scale} }}`,
+        `          transition={{ delay: ${delay}, duration: ${dur}, ease: ${easeProp} }}`,
+      ];
+    } else {
+      motionPropsLines = [
+        `          variants={itemVariants}`,
+        `          custom={${idx}}`,
+      ];
+    }
+
     return [
       `        <motion.div`,
       `          key="${card.slotId}"`,
-      `          variants={itemVariants}`,
-      `          custom={${idx}}`,
+      ...motionPropsLines,
       hoverProp ? `          ${hoverProp}` : null,
       `          className="col-span-1 md:col-span-${colSpan} md:row-span-${rowSpan} relative overflow-hidden p-6 flex flex-col justify-between${isGlass ? ' backdrop-blur-xl' : ''}"`,
       `          style={{`,

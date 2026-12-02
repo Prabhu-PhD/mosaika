@@ -400,7 +400,7 @@ export function StudioInspector({
                       onChange={(e) => host.setSnapOptions({ snapToBento: e.target.checked })}
                       className="rounded accent-blue-600 cursor-pointer"
                     />
-                    <span>Snap to Bento</span>
+                    <span>Auto-Arrange</span>
                   </label>
                 </div>
               </div>
@@ -426,16 +426,16 @@ export function StudioInspector({
                     >
                       {LAYOUT_INTENTS.map((def) => (
                         <option key={def.id} value={def.id}>
-                          {def.label} — {def.shortCaption}
+                          {def.label}
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  {/* Hero Size Emphasis Slider (previously hidden!) */}
+                  {/* Main Card Size Slider */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11.5px]">
-                      <span style={{ color: muted }}>Hero Emphasis</span>
+                      <span style={{ color: muted }}>Main Card Size</span>
                       <span className="font-mono text-[11px] tabular-nums">
                         {Math.round(doc.params.heroBias * 100)}%
                       </span>
@@ -1391,15 +1391,16 @@ export function StudioInspector({
               )}
 
               {selectedCard.blockType === 'mockup' && (
-                <div className="grid grid-cols-3 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-lg" style={{ backgroundColor: well }}>
                   {(
                     [
-                      ['iphone', 'iPhone'],
+                      ['none', 'No Frame'],
+                      ['iphone', 'Phone'],
                       ['browser', 'Browser'],
-                      ['macbook', 'MacBook'],
+                      ['macbook', 'Laptop'],
                     ] as ReadonlyArray<[MockupDeviceKind, string]>
                   ).map(([v, label]) => {
-                    const active = (selectedCard.widgetVariant ?? 'iphone') === v;
+                    const active = (selectedCard.widgetVariant ?? 'none') === v;
                     return (
                       <button
                         key={v}

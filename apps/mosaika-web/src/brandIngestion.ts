@@ -447,3 +447,124 @@ export function buildBrandGuidelineBentoCards(kit: BrandKit): ShowcaseCardSeed[]
     },
   ];
 }
+
+export interface BrandBookBoardSpec {
+  title: string;
+  count: number;
+  seed: number;
+  cards: ShowcaseCardSeed[];
+}
+
+/**
+ * Builds a complete 3-Board Brand Book with clickable Image, Mockup & Video placeholders
+ * so designers can establish structure first and drop in their own brand assets seamlessly.
+ */
+export function buildBrandBookBoards(kit: BrandKit): BrandBookBoardSpec[] {
+  const fontLabels: Record<FontPairingId, string> = {
+    swiss: 'Clean Sans · Inter',
+    editorial: 'Classic Serif + Inter',
+    tech: 'Modern Geometric + Mono',
+    display: 'Bold Display + Sans',
+  };
+
+  return [
+    {
+      title: '01 · Identity & Logo',
+      count: 4,
+      seed: 22109,
+      cards: [
+        {
+          text: `${kit.brandName}\n${kit.tagline}`,
+          kicker: '01 · BRAND IDENTITY',
+          icon: 'command',
+          textAlign: 'bl',
+          blockType: 'text',
+          surfaceTreatment: 'mesh',
+          pattern: 'rings',
+        },
+        {
+          text: `${kit.brandName}\nClear-Space 1× Margin Grid\nClick to add your logo PNG or SVG`,
+          kicker: 'PRIMARY MARK',
+          blockType: 'logo',
+          surfaceTreatment: 'solid',
+        },
+        {
+          text: 'Brand Photography\nClick to add a hero brand photo or visual.',
+          kicker: 'VISUAL DIRECTION',
+          blockType: 'image',
+          surfaceTreatment: 'solid',
+        },
+        {
+          text: `${kit.voiceQuote}\n${kit.brandName} · Brand Voice`,
+          kicker: 'VOICE',
+          blockType: 'quote',
+          surfaceTreatment: 'solid',
+        },
+      ],
+    },
+    {
+      title: '02 · Color & Typography',
+      count: 4,
+      seed: 44102,
+      cards: [
+        {
+          text: `Color System\nPrimary|${kit.primaryHex}\nSecondary|${kit.secondaryHex}\nSurface|${kit.surfaceHex}\nInk|${kit.inkHex}`,
+          kicker: '02 · PALETTE',
+          icon: 'sparkles',
+          blockType: 'palette',
+          surfaceTreatment: 'solid',
+        },
+        {
+          text: `Typography\n${fontLabels[kit.fontPairing]}\nAa Bb Cc\nDisplay 48 · Headline 24 · Body 15`,
+          kicker: 'TYPE HIERARCHY',
+          blockType: 'typography',
+          surfaceTreatment: 'solid',
+        },
+        {
+          text: `${kit.outerMargin}px\nOuter Margin\nConsistent frame across web, slides & video`,
+          kicker: 'GRID RHYTHM',
+          blockType: 'kpi',
+          surfaceTreatment: 'solid',
+        },
+        {
+          text: `Usage Principles\n${kit.guidelines.join('\n')}`,
+          kicker: 'STANDARDS',
+          icon: 'check',
+          blockType: 'checklist',
+          surfaceTreatment: 'solid',
+        },
+      ],
+    },
+    {
+      title: '03 · Brand Applications',
+      count: 4,
+      seed: 61803,
+      cards: [
+        {
+          text: 'Hero Mockup\nClick to add your own 3D render, packaging, or UI mockup.',
+          kicker: '03 · APPLICATIONS',
+          blockType: 'mockup',
+          surfaceTreatment: 'solid',
+        },
+        {
+          text: 'Motion Showcase\nClick to add a looping product or brand motion clip.',
+          kicker: 'MOTION IN USE',
+          blockType: 'video',
+          surfaceTreatment: 'solid',
+        },
+        {
+          text: 'Campaign Visual\nClick to add poster, social, or editorial artwork.',
+          kicker: 'CAMPAIGN',
+          blockType: 'image',
+          surfaceTreatment: 'solid',
+        },
+        {
+          text: `Brand Pillars\n${kit.brandName}, ${kit.fontPairing.toUpperCase()} Type, ${kit.outerMargin}px Margin, ${kit.isDark ? 'Dark Theme' : 'Light Theme'}, Modular Grid`,
+          kicker: 'SUMMARY',
+          blockType: 'tags',
+          surfaceTreatment: 'solid',
+        },
+      ],
+    },
+  ];
+}

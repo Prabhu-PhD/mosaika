@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minus, Plus, Scissors, Sparkles } from 'lucide-react';
+import { Maximize2, Minus, Monitor, Plus, Scissors, Smartphone, Sparkles } from 'lucide-react';
 import type { RectPt } from '@bento/contract';
 import {
   computeSmartSnapRect,
@@ -49,6 +49,7 @@ interface DragSession {
   startClientX: number;
   startClientY: number;
   origRect: RectPt;
+  groupOrigRects?: Record<string, RectPt>;
   hasRecordedUndo: boolean;
 }
 
@@ -76,7 +77,11 @@ export function MotionStageCanvas({
   onToggleClipPreview,
 }: MotionStageCanvasProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const imagePickerRef = useRef<HTMLInputElement | null>(null);
+  const videoPickerRef = useRef<HTMLInputElement | null>(null);
+  const pickerTargetCardIdRef = useRef<string | null>(null);
   const [zoom, setZoom] = useState(0.56);
+  const [mobilePreview, setMobilePreview] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [spacePressed, setSpacePressed] = useState(false);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
@@ -236,8 +241,9 @@ export function MotionStageCanvas({
         candidate = { left, top, width, height };
       }
 
+      const movedIds = sess.groupOrigRects ? new Set(Object.keys(sess.groupOrigRects)) : new Set([sess.cardId]);
       const otherRects: RectPt[] = evaluatedCards
-        .filter((item) => item.card.id !== sess.cardId)
+        .filter((item) => !movedIds.has(item.card.id))
         .map((item) => ({
           left: item.pose.x,
           top: item.pose.y,
@@ -260,7 +266,21 @@ export function MotionStageCanvas({
       setActiveGuides(snapped.guides);
       const recordUndo = !sess.hasRecordedUndo;
       sess.hasRecordedUndo = true;
-      onTransformCard(sess.cardId, snapped.rect, recordUndo);
+      const snapDx = snapped.rect.left - o.left;
+      const snapDy = snapped.rect.top - o.top;
+      if (sess.mode === 'move' && sess.groupOrigRects && Object.keys(sess.groupOrigRects).length > 1) {
+        let first = true;
+        for (const [id, orig] of Object.entries(sess.groupOrigRects)) {
+          onTransformCard(
+            id,
+            { left: orig.left + snapDx, top: orig.top + snapDy, width: orig.width, height: orig.height },
+            recordUndo && first
+          );
+          first = false;
+        }
+      } else {
+        onTransformCard(sess.cardId, snapped.rect, recordUndo);
+      }
     };
 
     const onPointerUp = () => {
@@ -344,6 +364,33 @@ export function MotionStageCanvas({
     }
   };
 
+  const triggerCardMediaPicker = (cardId: string, kind: 'image' | 'video') => {
+    pickerTargetCardIdRef.current = cardId;
+    if (kind === 'video') {
+      videoPickerRef.current?.click();
+    } else {
+      imagePickerRef.current?.click();
+    }
+  };
+
+  const handlePickedImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const cardId = pickerTargetCardIdRef.current;
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (!cardId || files.length === 0) return;
+    const urls = await Promise.all(files.map(readFileAsDataUrl));
+    onAddCardImages(cardId, urls);
+  };
+
+  const handlePickedVideo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const cardId = pickerTargetCardIdRef.current;
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!cardId || !file) return;
+    const objUrl = URL.createObjectURL(file);
+    onSetCardVideo(cardId, objUrl, file.name);
+  };
+
   const artboardBgStyle: React.CSSProperties =
     snapshot.backdrop === 'aurora' || snapshot.backdrop === 'dusk'
       ? {
@@ -399,7 +446,65 @@ export function MotionStageCanvas({
         cursor: spacePressed ? 'grab' : 'default',
       }}
     >
-      {/* Transformed World Space: Single Artboard + Infinite Pasteboard Cards */}
+      <input
+        ref={imagePickerRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => void handlePickedImage(e)}
+      />
+      <input
+        ref={videoPickerRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={handlePickedVideo}
+      />
+
+      {/* Optional 390px Mobile Responsive Preview Overlay */}
+      {mobilePreview ? (
+        <div
+          data-testid="stage-mobile-preview"
+          className="w-full h-full flex flex-col items-center justify-center p-4"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between mb-2 px-1 text-[11px] font-mono w-[390px]" style={{ color: pillMuted }}>
+            <span className="font-semibold" style={{ color: pillFg }}>Mobile Preview · 390px</span>
+            <span>{snapshot.cards.length} cards</span>
+          </div>
+          <div
+            className="w-[390px] max-h-[calc(100%-56px)] rounded-[38px] p-2.5 flex flex-col overflow-hidden shadow-2xl"
+            style={{ backgroundColor: '#18181B' }}
+          >
+            <div className="w-24 h-3.5 rounded-full bg-black/80 mx-auto mb-2 shrink-0" />
+            <div className="flex-1 overflow-y-auto rounded-[28px] p-3.5 space-y-3" style={artboardBgStyle}>
+              {evaluatedCards.map(({ card }) => (
+                <div
+                  key={card.id}
+                  onClick={() => onSelectCards([card.id])}
+                  className="rounded-2xl p-4 overflow-hidden cursor-pointer shadow-sm"
+                  style={{
+                    backgroundColor: card.style.fillHex ?? '#FFFFFF',
+                    color: card.style.textColorHex,
+                    minHeight: card.role === 'hero' ? 160 : 120,
+                  }}
+                >
+                  <CardWidgetContent
+                    card={card}
+                    brandAccentHex={snapshot.brandAccentHex}
+                    fontSpec={fontSpec}
+                    headlineSize={card.role === 'hero' ? 22 : 16}
+                    align={card.textAlign ?? 'tl'}
+                    onPickMedia={(kind) => triggerCardMediaPicker(card.id, kind)}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+      /* Transformed World Space: Single Artboard + Infinite Pasteboard Cards */
       <div
         className="absolute top-0 left-0 origin-top-left"
         style={{
@@ -643,7 +748,29 @@ export function MotionStageCanvas({
                 onPointerDown={(e) => {
                   if (e.button !== 0 || spacePressed || isEditing) return;
                   e.stopPropagation();
-                  onSelectCards([card.id]);
+                  let nextSelection: string[];
+                  if (e.shiftKey) {
+                    nextSelection = selectedSet.has(card.id)
+                      ? snapshot.selectedCardIds.filter((id) => id !== card.id)
+                      : [...snapshot.selectedCardIds, card.id];
+                    onSelectCards(nextSelection);
+                  } else if (selectedSet.has(card.id) && snapshot.selectedCardIds.length > 1) {
+                    nextSelection = snapshot.selectedCardIds;
+                  } else {
+                    nextSelection = [card.id];
+                    onSelectCards(nextSelection);
+                  }
+                  const groupOrigRects: Record<string, RectPt> = {};
+                  for (const item of evaluatedCards) {
+                    if (nextSelection.includes(item.card.id)) {
+                      groupOrigRects[item.card.id] = {
+                        left: item.pose.x,
+                        top: item.pose.y,
+                        width: item.pose.width,
+                        height: item.pose.height,
+                      };
+                    }
+                  }
                   cardDragRef.current = {
                     cardId: card.id,
                     mode: 'move',
@@ -655,6 +782,7 @@ export function MotionStageCanvas({
                       width: pose.width,
                       height: pose.height,
                     },
+                    groupOrigRects,
                     hasRecordedUndo: false,
                   };
                 }}
@@ -784,6 +912,7 @@ export function MotionStageCanvas({
                           fontSpec={fontSpec}
                           headlineSize={headlineSize}
                           align={align}
+                          onPickMedia={(kind) => triggerCardMediaPicker(card.id, kind)}
                         />
                       </>
                     )}
@@ -799,7 +928,7 @@ export function MotionStageCanvas({
                       color: '#E2E8F0',
                     }}
                   >
-                    OFF-STAGE · {card.keyframes?.length ?? 0} KF
+                    OFF-STAGE · {card.keyframes?.length ?? 0} STEPS
                   </div>
                 )}
 
@@ -947,6 +1076,7 @@ export function MotionStageCanvas({
           </>
         )}
       </div>
+      )}
 
       {/* Floating Bottom-Right Viewport Controls (Clip Preview + Zoom + Fit Stage) */}
       <div
@@ -970,6 +1100,21 @@ export function MotionStageCanvas({
         >
           <Sparkles className="w-3 h-3" />
           <span>+ Card</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="stage-btn-mobile"
+          onClick={() => setMobilePreview((v) => !v)}
+          className="h-7 px-2 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+          style={{
+            backgroundColor: mobilePreview ? snapshot.brandAccentHex : 'transparent',
+            color: mobilePreview ? '#FFFFFF' : pillMuted,
+          }}
+          title="Preview responsive 390px mobile layout"
+        >
+          {mobilePreview ? <Monitor className="w-3 h-3" /> : <Smartphone className="w-3 h-3" />}
+          <span>{mobilePreview ? 'Stage' : 'Mobile'}</span>
         </button>
 
         <button

@@ -1,9 +1,11 @@
 export type CardBlockType =
   | 'text'
+  | 'image'
+  | 'video'
+  | 'mockup'
   | 'kpi'
   | 'checklist'
   | 'chart'
-  | 'mockup'
   | 'code'
   | 'quote'
   | 'proof'
@@ -22,7 +24,7 @@ export type CardShadowDepth = 'flat' | 'soft' | 'floating';
 export type CardTextScale = 'sm' | 'md' | 'lg';
 export type SlideshowTransition = 'crossfade' | 'kenburns' | 'slide';
 export type ChartVariant = 'sparkline' | 'bars' | 'ring';
-export type MockupDeviceKind = 'iphone' | 'browser' | 'macbook';
+export type MockupDeviceKind = 'none' | 'iphone' | 'browser' | 'macbook';
 export type CardWidgetVariant = ChartVariant | MockupDeviceKind;
 
 export const CARD_BLOCK_OPTIONS: ReadonlyArray<{
@@ -30,72 +32,82 @@ export const CARD_BLOCK_OPTIONS: ReadonlyArray<{
   label: string;
   defaultText: string;
 }> = [
-  { id: 'text', label: 'Text', defaultText: 'Headline\nSupporting copy for this bento tile.' },
-  { id: 'kpi', label: 'KPI Metric', defaultText: '$4.2M\n+24% YoY\nAnnual Recurring Revenue' },
+  { id: 'text', label: 'Text', defaultText: 'Headline\nSupporting copy for this card.' },
   {
-    id: 'checklist',
-    label: 'Checklist',
-    defaultText: 'Launch Readiness\nEditable .pptx export\nVector SVG & Retina PNG\nZero-backend share link',
+    id: 'image',
+    label: 'Image Placeholder',
+    defaultText: 'Visual Highlight\nClick to add your own photo, illustration, or graphic.',
   },
   {
-    id: 'chart',
-    label: 'Live Chart',
-    defaultText: 'Weekly Velocity\n+38% MoM\n24, 38, 32, 54, 48, 76, 92',
+    id: 'video',
+    label: 'Video Placeholder',
+    defaultText: 'Motion Clip\nClick to add a looping MP4, WebM, or MOV video.',
   },
   {
     id: 'mockup',
-    label: 'Device Mockup',
-    defaultText: 'Ship Faster\nDrop any screenshot onto this tile to preview inside a crisp frame.',
+    label: 'Mockup / 3D Placeholder',
+    defaultText: 'Product Showcase\nClick to add your own mockup, 3D render, PNG, or screenshot.',
+  },
+  { id: 'kpi', label: 'Big Number / Stat', defaultText: '$4.2M\n+24% YoY\nAnnual Recurring Revenue' },
+  {
+    id: 'checklist',
+    label: 'Checklist',
+    defaultText: 'Launch Readiness\nEditable PowerPoint export\nVector SVG & High-Res PNG\nShareable link',
+  },
+  {
+    id: 'chart',
+    label: 'Chart',
+    defaultText: 'Weekly Growth\n+38% MoM\n24, 38, 32, 54, 48, 76, 92',
   },
   {
     id: 'code',
-    label: 'Code / CLI',
-    defaultText: 'Quick Start\npnpm create mosaika\ncd my-grid && pnpm dev\n// Bounded Swiss grids ready.',
+    label: 'Code Snippet',
+    defaultText: 'Quick Start\npnpm create mosaika\ncd my-grid && pnpm dev\n// Clean layouts ready.',
   },
   {
     id: 'quote',
-    label: 'Pull Quote',
-    defaultText: 'Mosaika turned our chaotic slide decks into cohesive Swiss grids in seconds.\nElena Vance · Design Lead',
+    label: 'Quote',
+    defaultText: 'Mosaika turned our scattered ideas into cohesive visual layouts in seconds.\nElena Vance · Design Lead',
   },
   {
     id: 'proof',
-    label: 'Social Proof',
-    defaultText: '2,400+ Designers\n4.9 / 5\nTrusted by product teams shipping weekly launches',
+    label: 'Rating / Proof',
+    defaultText: '2,400+ Designers\n4.9 / 5\nTrusted by creative teams shipping weekly launches',
   },
   {
     id: 'qr',
-    label: 'Live QR Code',
-    defaultText: 'https://prabhu-phd.github.io/mosaika\nScan to try Mosaika Studio',
+    label: 'QR Code',
+    defaultText: 'https://prabhu-phd.github.io/mosaika\nScan to open link',
   },
   {
     id: 'slideshow',
     label: 'Photo Slideshow',
-    defaultText: 'Gallery Showcase\nAdd 2+ photos for a seamless animated slideshow.',
+    defaultText: 'Gallery Showcase\nAdd 2+ photos for an animated slideshow.',
   },
   {
     id: 'compare',
     label: 'Comparison Bars',
-    defaultText: 'Performance Benchmark\nMosaika Studio | 94\nLegacy Decks | 52\nManual Layout | 28',
+    defaultText: 'Performance Comparison\nMosaika Studio | 94\nLegacy Decks | 52\nManual Layout | 28',
   },
   {
     id: 'tags',
     label: 'Feature Pills',
-    defaultText: 'Studio Highlights\nInfinite Canvas, Multi-Image Slideshow, 60fps Video, Smart Nodes, Dark Mode, Native PPTX',
+    defaultText: 'Highlights\nMotion Stage, Photo Slideshow, 60fps Video, Brand Kit, Dark Mode, PowerPoint',
   },
   {
     id: 'palette',
-    label: 'Brand Palette',
+    label: 'Color Palette',
     defaultText: 'Color System\nPrimary|#2563EB\nSecondary|#0EA5E9\nSurface|#F4F5F8\nInk|#111827',
   },
   {
     id: 'typography',
-    label: 'Type Specimen',
-    defaultText: 'Typography\nSwiss Sans · Inter\nAa Bb Cc\nDisplay 48 · Headline 24 · Body 15',
+    label: 'Typography Specimen',
+    defaultText: 'Typography\nClean Sans · Inter\nAa Bb Cc\nDisplay 48 · Headline 24 · Body 15',
   },
   {
     id: 'logo',
-    label: 'Logo Lockup',
-    defaultText: 'Mosaika Studio\nClear-Space 1× Margin Grid\nPrimary Mark & Proportion Lockup',
+    label: 'Logo Placeholder',
+    defaultText: 'Brand Mark\nClear-Space 1× Grid\nClick to add your logo PNG or SVG',
   },
 ] as const;
 

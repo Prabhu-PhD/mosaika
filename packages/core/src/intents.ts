@@ -47,9 +47,9 @@ export interface LayoutIntentDefinition {
 export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   {
     id: 'executive-brief',
-    label: 'Executive',
-    shortCaption: 'Thesis + proof',
-    description: 'Dominant takeaway paired with a clean stack of supporting proof & metrics.',
+    label: 'Featured',
+    shortCaption: 'Main card + details',
+    description: 'One large highlight card paired with a clean stack of supporting cards.',
     recommendedParams: {
       count: 5,
       gutterPt: 10,
@@ -62,9 +62,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'editorial-story',
-    label: 'Editorial',
-    shortCaption: 'Swiss 2:1 story',
-    description: 'Asymmetric Swiss magazine spread balancing lead visual, quote, and context.',
+    label: 'Story',
+    shortCaption: 'Wide feature + context',
+    description: 'Magazine-style spread balancing a wide lead visual with supporting cards.',
     recommendedParams: {
       count: 5,
       gutterPt: 12,
@@ -77,9 +77,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'kpi-dashboard',
-    label: 'KPI Grid',
-    shortCaption: 'Metrics + chart',
-    description: 'Scannable KPI stat strip paired with a wide trend chart and insight card.',
+    label: 'Metrics',
+    shortCaption: 'Stats + chart',
+    description: 'Scannable numbers paired with a wide trend chart and summary card.',
     recommendedParams: {
       count: 6,
       gutterPt: 10,
@@ -92,9 +92,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'product-showcase',
-    label: 'Showcase',
-    shortCaption: 'Centerpiece hub',
-    description: 'Apple-style centerpiece hero flanked by balanced capability highlights.',
+    label: 'Spotlight',
+    shortCaption: 'Center focus',
+    description: 'Centerpiece highlight card framed evenly by supporting features.',
     recommendedParams: {
       count: 5,
       gutterPt: 12,
@@ -107,9 +107,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'comparison',
-    label: 'Compare',
-    shortCaption: '50/50 twin',
-    description: 'Visually fair two-pillar layout for Before/After or Option A vs Option B.',
+    label: 'Side by Side',
+    shortCaption: 'Two equal sides',
+    description: 'Balanced two-column layout for Before/After or Option A vs Option B.',
     recommendedParams: {
       count: 4,
       gutterPt: 12,
@@ -122,9 +122,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'matrix-grid',
-    label: 'Hairline Matrix',
-    shortCaption: '0pt staggered',
-    description: 'Zero-gutter architectural hairline grid with diagonal wide spotlight rows.',
+    label: 'Tight Grid',
+    shortCaption: 'No gaps, crisp lines',
+    description: 'Edge-to-edge grid with zero gaps and alternating wide cards.',
     recommendedParams: {
       count: 9,
       gutterPt: 0,
@@ -137,9 +137,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'brand-collage',
-    label: 'Brand Collage',
-    shortCaption: '3-col masonry',
-    description: 'Staggered 3-column editorial & brand identity grid with a central anchor.',
+    label: 'Collage',
+    shortCaption: '3-column mix',
+    description: 'Staggered 3-column visual wall ideal for moodboards and brand galleries.',
     recommendedParams: {
       count: 7,
       gutterPt: 8,
@@ -152,9 +152,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'creative',
-    label: 'Creative',
-    shortCaption: 'Golden & L-frame',
-    description: 'Art-directed golden spiral, L-frame gallery, and offset pinwheel spreads.',
+    label: 'Asymmetric',
+    shortCaption: 'Varied card sizes',
+    description: 'Dynamic editorial gallery with varied card proportions and visual rhythm.',
     recommendedParams: {
       count: 6,
       gutterPt: 12,
@@ -167,9 +167,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'experimental',
-    label: 'Experimental',
-    shortCaption: 'Avant-garde burst',
-    description: 'Rule-breaking scale tension, brutalist spines, fractured De Stijl & corner bursts.',
+    label: 'Bold',
+    shortCaption: 'High-contrast mix',
+    description: 'Expressive oversized highlight cards paired with tight accent strips.',
     recommendedParams: {
       count: 7,
       gutterPt: 6,
@@ -183,9 +183,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'sculpted',
-    label: 'Sculpted',
-    shortCaption: 'Circles, pills & arches',
-    description: 'Organic bento combining inscribed circles, stadium pills, arches, and diagonal leaves.',
+    label: 'Shapes',
+    shortCaption: 'Circles & pills',
+    description: 'Playful layout mixing circles, rounded pills, arches, and standard cards.',
     recommendedParams: {
       count: 5,
       gutterPt: 12,
@@ -198,9 +198,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'puzzle',
-    label: 'Puzzle',
-    shortCaption: 'L-wraps & center hubs',
-    description: 'Interlocking L-shaped concave cards and 4-card layouts carved around a floating circle hub.',
+    label: 'Interlocking',
+    shortCaption: 'Wrap-around cards',
+    description: 'Interlocking L-shaped cards and layouts framed around a center badge.',
     recommendedParams: {
       count: 4,
       gutterPt: 12,
@@ -213,9 +213,9 @@ export const LAYOUT_INTENTS: readonly LayoutIntentDefinition[] = [
   },
   {
     id: 'freeform',
-    label: 'Auto / Mix',
-    shortCaption: 'Harmonic mix',
-    description: 'Open harmonic exploration across the full Hero Bias spectrum.',
+    label: 'Surprise Me',
+    shortCaption: 'Mixed layouts',
+    description: 'Open mix of balanced layouts across different main card sizes.',
     recommendedParams: {
       count: 5,
       gutterPt: 10,

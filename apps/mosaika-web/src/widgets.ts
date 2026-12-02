@@ -218,7 +218,7 @@ export function resolveChartVariant(variant: string | undefined): ChartVariant {
 
 export function resolveMockupDevice(variant: string | undefined): MockupDeviceKind {
   if (variant === 'browser' || variant === 'macbook' || variant === 'iphone') return variant;
-  return 'iphone';
+  return 'none';
 }
 
 /**
