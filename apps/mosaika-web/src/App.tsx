@@ -4,6 +4,7 @@ import {
   Check,
   Clapperboard,
   Download,
+  FolderOpen,
   GitBranch,
   LayoutGrid,
   Link2,
@@ -103,6 +104,11 @@ export function App() {
     setWidthInput(String(snapshot.canvasWidth));
     setHeightInput(String(snapshot.canvasHeight));
   }, [snapshot.canvasWidth, snapshot.canvasHeight]);
+
+  // Keep UI light/dark chrome synced whenever host imports a .mosaika project or switches templates
+  useEffect(() => {
+    setTheme(snapshot.isDarkTheme ? 'dark' : 'light');
+  }, [snapshot.isDarkTheme]);
 
   // Keep live Stage playhead synced with host when scrubbing/jumping
   useEffect(() => {
@@ -414,6 +420,18 @@ export function App() {
 
           <button
             type="button"
+            data-testid="topbar-btn-examples"
+            onClick={() => openTemplates('examples')}
+            title="Browse and open 8 complete .mosaika example projects"
+            className="h-8 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            style={{ backgroundColor: well, color: fg }}
+          >
+            <FolderOpen className="w-3.5 h-3.5" style={{ color: snapshot.brandAccentHex }} />
+            <span>Examples</span>
+          </button>
+
+          <button
+            type="button"
             data-testid="topbar-btn-templates"
             onClick={() =>
               openTemplates(snapshot.studioMode === 'stage' ? 'showreels' : 'showcases')
@@ -707,12 +725,17 @@ export function App() {
                   : `Added off-stage card (${placement}). Scrub timeline & drag onto stage to animate!`
               );
             }}
-            onLoadStageTemplate={(tpl) => {
-              const { isDark: nextDark } = host.applyStageTemplate(tpl);
-              setTheme(nextDark ? 'dark' : 'light');
-              setFitAllSignal((s) => s + 1);
-              showToast(`Loaded "${tpl.name}" (${tpl.cards.length} keyframed cards).`);
+            onImportWorkspaceFile={(rawJson, fileName) => {
+              const ok = host.importWorkspaceJson(rawJson);
+              if (ok) {
+                setFitAllSignal((s) => s + 1);
+                showToast(`Opened project "${fileName.replace(/\.(mosaika|json)$/i, '')}".`);
+              } else {
+                showToast(`Could not open "${fileName}" — invalid .mosaika workspace file.`);
+              }
             }}
+            onOpenExamples={() => openTemplates('examples')}
+            onOpenBrandKit={() => setBrandKitOpen(true)}
             onToggleClipPreview={() => host.setStageClipPreview(!snapshot.stageClipPreview)}
           />
         ) : (

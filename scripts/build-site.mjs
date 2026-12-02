@@ -67,9 +67,14 @@ fs.mkdirSync(outDir, { recursive: true });
 const webDist = path.join(rootDir, 'apps', 'mosaika-web', 'dist');
 const officeDist = path.join(rootDir, 'hosts', 'office-js', 'dist');
 const officeOut = path.join(outDir, 'office-js');
+const examplesDir = path.join(rootDir, 'examples');
+const examplesOut = path.join(outDir, 'examples');
 
 copyDirRecursive(webDist, outDir);
 copyDirRecursive(officeDist, officeOut);
+if (fs.existsSync(examplesDir)) {
+  copyDirRecursive(examplesDir, examplesOut);
+}
 
 // 3. Rewrite Office.js manifest.xml with live HTTPS origin
 const publicBaseUrl = resolvePublicBaseUrl();
@@ -102,5 +107,6 @@ fs.writeFileSync(path.join(outDir, '.nojekyll'), '', 'utf8');
 
 console.log(`\nBuilt unified Mosaika site successfully -> ${outDir}`);
 console.log(`  Web Studio:       ${publicBaseUrl}/`);
+console.log(`  Example Projects: ${publicBaseUrl}/examples/`);
 console.log(`  Office.js Add-in: ${officeBaseUrl}/taskpane.html`);
 console.log(`  Office Manifest:  ${officeBaseUrl}/manifest.xml`);

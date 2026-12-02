@@ -28,6 +28,7 @@ import {
 } from '../src/brandIngestion.js';
 import { STUDIO_SHOWCASES } from '../src/showcases.js';
 import { STUDIO_SHOWREELS } from '../src/showreels.js';
+import { FEATURED_PROJECTS, buildFeaturedProjectJson } from '../src/exampleProjects.js';
 import { STAGE_MOTION_TEMPLATES } from '../src/stageTemplates.js';
 import {
   computeSmartSnapRect,
@@ -1240,5 +1241,116 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
 
     const pptxBytes = await exportDeckToPptxBytes(allBookSnaps);
     expect(pptxBytes.length).toBeGreaterThan(2000);
+  });
+
+  it('builds and imports all 8 Featured .mosaika Example Projects with zero static card overlaps', () => {
+    expect(FEATURED_PROJECTS).toHaveLength(8);
+
+    for (const proj of FEATURED_PROJECTS) {
+      const raw = buildFeaturedProjectJson(proj.id);
+      expect(raw, `${proj.id} should serialize to .mosaika JSON`).not.toBeNull();
+      const parsed = JSON.parse(raw!);
+      expect(parsed.schema).toBe('mosaika-workspace/1.0');
+
+      const host = new WebStudioHost({ startBlank: true, disablePersistence: true });
+      expect(host.importWorkspaceJson(raw!), `${proj.id} should import cleanly`).toBe(true);
+
+      const snap = host.getSnapshot();
+      expect(snap.studioMode, `${proj.id} studioMode`).toBe(proj.mode);
+      expect(snap.isDarkTheme, `${proj.id} isDarkTheme`).toBe(proj.isDark);
+      expect(snap.slides, `${proj.id} slide count`).toHaveLength(proj.boardCount);
+
+      const allSlideSnaps = host.getAllSlideSnapshots();
+      const totalCards = allSlideSnaps.reduce((acc, s) => acc + s.cards.length, 0);
+      expect(totalCards, `${proj.id} total cards`).toBe(proj.cardCount);
+
+      for (const slideSnap of allSlideSnaps) {
+        const boardTitle = slideSnap.slides[slideSnap.activeSlideIndex]?.title ?? slideSnap.presetId;
+        expect(slideSnap.cards.length, `${proj.id} (${boardTitle}) cards`).toBeGreaterThan(0);
+        const staticCards = slideSnap.cards.filter((c) => !c.keyframes || c.keyframes.length === 0);
+        for (let i = 0; i < staticCards.length; i++) {
+          const a = staticCards[i]!;
+          for (let j = i + 1; j < staticCards.length; j++) {
+            const b = staticCards[j]!;
+            const overlapX = Math.min(a.rect.left + a.rect.width, b.rect.left + b.rect.width) - Math.max(a.rect.left, b.rect.left);
+            const overlapY = Math.min(a.rect.top + a.rect.height, b.rect.top + b.rect.height) - Math.max(a.rect.top, b.rect.top);
+            expect(
+              overlapX > 1 && overlapY > 1,
+              `${proj.id} static card overlap between ${a.id} and ${b.id} (${overlapX.toFixed(1)}x${overlapY.toFixed(1)})`
+            ).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('preserves full .mosaika round-trip fidelity (Stage keyframes, Snap options, Brand Kit, Multi-Board Notes & Connectors, Wireframe Placeholders)', () => {
+    // 1. Stage mode round-trip (keyframes, stageDurationSec, snapToGrid, snapToBento)
+    const launchRaw = buildFeaturedProjectJson('saas-launch-reel')!;
+    const stageHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(stageHost.importWorkspaceJson(launchRaw)).toBe(true);
+    stageHost.setSnapOptions({ snapToGrid: false, snapToBento: true });
+    const stageBefore = stageHost.getSnapshot();
+    const stageKfBefore = stageBefore.cards.reduce((n, c) => n + (c.keyframes?.length ?? 0), 0);
+    expect(stageKfBefore).toBeGreaterThan(0);
+
+    const stageRoundTripHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(stageRoundTripHost.importWorkspaceJson(stageHost.exportWorkspaceJson())).toBe(true);
+    const stageAfter = stageRoundTripHost.getSnapshot();
+    expect(stageAfter.studioMode).toBe('stage');
+    expect(stageAfter.isDarkTheme).toBe(stageBefore.isDarkTheme);
+    expect(stageAfter.stageDurationSec).toBe(stageBefore.stageDurationSec);
+    expect(stageAfter.snapToGrid).toBe(false);
+    expect(stageAfter.snapToBento).toBe(true);
+    expect(stageAfter.cards.map((c) => c.keyframes?.length ?? 0)).toEqual(
+      stageBefore.cards.map((c) => c.keyframes?.length ?? 0)
+    );
+
+    // 2. Boards presentation deck round-trip (4 slides, stickyNotes, connectors, brandKit)
+    const deckRaw = buildFeaturedProjectJson('series-a-pitch-deck')!;
+    const deckHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(deckHost.importWorkspaceJson(deckRaw)).toBe(true);
+    const deckBefore = deckHost.getSnapshot();
+    expect(deckBefore.slides).toHaveLength(4);
+    expect(deckBefore.stickyNotes).toHaveLength(2);
+    expect(deckBefore.connectors).toHaveLength(3);
+
+    const deckRoundTripHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(deckRoundTripHost.importWorkspaceJson(deckHost.exportWorkspaceJson())).toBe(true);
+    const deckAfter = deckRoundTripHost.getSnapshot();
+    expect(deckAfter.studioMode).toBe('boards');
+    expect(deckAfter.slides).toHaveLength(4);
+    expect(deckAfter.stickyNotes).toHaveLength(2);
+    expect(deckAfter.connectors).toHaveLength(3);
+    expect(deckAfter.brandKit.brandName).toBe(deckBefore.brandKit.brandName);
+    expect(deckAfter.brandKit.primaryHex).toBe(deckBefore.brandKit.primaryHex);
+
+    // 3. Brand Book custom brandKit round-trip
+    const brandRaw = buildFeaturedProjectJson('atelier-nord-brand-book')!;
+    const brandHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(brandHost.importWorkspaceJson(brandRaw)).toBe(true);
+    const brandBefore = brandHost.getSnapshot();
+    const brandRoundTripHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(brandRoundTripHost.importWorkspaceJson(brandHost.exportWorkspaceJson())).toBe(true);
+    const brandAfter = brandRoundTripHost.getSnapshot();
+    expect(brandAfter.studioMode).toBe('boards');
+    expect(brandAfter.isDarkTheme).toBe(false);
+    expect(brandAfter.slides).toHaveLength(3);
+    expect(brandAfter.brandKit.brandName).toBe(brandBefore.brandKit.brandName);
+    expect(brandAfter.brandKit.primaryHex).toBe(brandBefore.brandKit.primaryHex);
+
+    // 4. Designer Asset Placeholder Wireframe preserves clickable mockup/image/video/logo cards
+    const wireRaw = buildFeaturedProjectJson('designer-asset-wireframe')!;
+    const wireHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(wireHost.importWorkspaceJson(wireRaw)).toBe(true);
+    const wireSnap = wireHost.getSnapshot();
+    expect(wireSnap.studioMode).toBe('stage');
+    expect(wireSnap.cards).toHaveLength(6);
+    const mockupCard = wireSnap.cards.find((c) => c.blockType === 'mockup');
+    expect(mockupCard).toBeDefined();
+    expect(mockupCard!.widgetVariant).toBe('none');
+    expect(wireSnap.cards.some((c) => c.blockType === 'image')).toBe(true);
+    expect(wireSnap.cards.some((c) => c.blockType === 'video')).toBe(true);
+    expect(wireSnap.cards.some((c) => c.blockType === 'logo')).toBe(true);
   });
 });

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minus, Monitor, Plus, Scissors, Smartphone, Sparkles } from 'lucide-react';
+import { FolderOpen, Maximize2, Minus, Monitor, Palette, Plus, Scissors, Smartphone } from 'lucide-react';
 import type { RectPt } from '@bento/contract';
 import {
   computeSmartSnapRect,
   evaluateCardAtTime,
   type StageSnapGuide,
 } from '../stageTimeline.js';
-import { STAGE_MOTION_TEMPLATES, type StageMotionTemplate } from '../stageTemplates.js';
 import type { StudioSnapshot } from '../studioHost.js';
 import {
   computeBackdropPalette,
@@ -36,7 +35,9 @@ export interface MotionStageCanvasProps {
   onSetCardVideo: (cardId: string, videoUrl: string, videoName?: string) => void;
   onTransformCard: (cardId: string, rect: RectPt, recordUndo: boolean) => void;
   onAddFreeCard: (placement: 'center' | 'left' | 'right' | 'top' | 'bottom') => void;
-  onLoadStageTemplate?: (template: StageMotionTemplate) => void;
+  onImportWorkspaceFile?: (rawJson: string, fileName: string) => void;
+  onOpenExamples?: () => void;
+  onOpenBrandKit?: () => void;
   onToggleClipPreview: () => void;
 }
 
@@ -73,7 +74,9 @@ export function MotionStageCanvas({
   onSetCardVideo,
   onTransformCard,
   onAddFreeCard,
-  onLoadStageTemplate,
+  onImportWorkspaceFile,
+  onOpenExamples,
+  onOpenBrandKit,
   onToggleClipPreview,
 }: MotionStageCanvasProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -437,6 +440,20 @@ export function MotionStageCanvas({
       data-testid="motion-stage-canvas"
       onWheel={handleViewportWheel}
       onPointerDown={handleViewportPointerDown}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+        }
+      }}
+      onDrop={(e) => {
+        const files = Array.from(e.dataTransfer.files);
+        const wsFile = files.find((f) => f.name.endsWith('.mosaika') || f.type === 'application/json');
+        if (wsFile && onImportWorkspaceFile) {
+          e.preventDefault();
+          e.stopPropagation();
+          void wsFile.text().then((raw) => onImportWorkspaceFile(raw, wsFile.name));
+        }
+      }}
       className="relative flex-1 min-w-0 h-full overflow-hidden select-none"
       style={{
         backgroundColor: pasteboardBg,
@@ -585,7 +602,7 @@ export function MotionStageCanvas({
               onPointerDown={(e) => e.stopPropagation()}
             >
               <div
-                className="max-w-[540px] rounded-3xl p-8 space-y-5 shadow-xl"
+                className="max-w-[600px] rounded-3xl p-8 space-y-5 shadow-xl"
                 style={{
                   backgroundColor: isDarkTheme ? 'rgba(20,22,29,0.88)' : 'rgba(255,255,255,0.92)',
                   border: `1px solid ${pillBorder}`,
@@ -597,57 +614,58 @@ export function MotionStageCanvas({
                     className="text-[26px] font-semibold tracking-tight"
                     style={{ color: pillFg }}
                   >
-                    One Stage. Infinite Off-Stage Cards.
+                    Start from an Example or Build from Scratch
                   </h2>
                   <p className="text-[15px] mt-2 leading-relaxed" style={{ color: pillMuted }}>
-                    Drop cards inside or around the Artboard, drag &amp; resize freely, and animate
-                    with Linear / Ease-In / Ease-Out keyframes on the timeline below.
+                    Explore 8 finished projects (videos, brand books, pitch decks, web layouts),
+                    add your own cards, or drop a <code>.mosaika</code> file anywhere here.
                   </p>
                 </div>
 
                 <div className="flex items-center justify-center gap-3 flex-wrap">
+                  {onOpenExamples && (
+                    <button
+                      type="button"
+                      data-testid="stage-empty-open-examples"
+                      onClick={onOpenExamples}
+                      className="h-11 px-5 rounded-xl text-[15px] font-semibold inline-flex items-center gap-2 cursor-pointer hover:opacity-90"
+                      style={{ backgroundColor: snapshot.brandAccentHex, color: '#FFFFFF' }}
+                    >
+                      <FolderOpen className="w-4 h-4" />
+                      <span>Explore 8 Examples</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     data-testid="stage-empty-add-card"
                     onClick={() => onAddFreeCard('center')}
-                    className="h-11 px-5 rounded-xl text-[15px] font-semibold inline-flex items-center gap-2 cursor-pointer hover:opacity-90"
-                    style={{ backgroundColor: snapshot.brandAccentHex, color: '#FFFFFF' }}
+                    className="h-11 px-5 rounded-xl text-[15px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    style={{
+                      backgroundColor: isDarkTheme ? '#232631' : '#F1F5F9',
+                      color: pillFg,
+                      border: `1px solid ${pillBorder}`,
+                    }}
                   >
                     <Plus className="w-4 h-4" />
                     <span>Add First Card</span>
                   </button>
 
-                  {onLoadStageTemplate && (
-                    <>
-                      <button
-                        type="button"
-                        data-testid="stage-empty-load-launch"
-                        onClick={() => onLoadStageTemplate(STAGE_MOTION_TEMPLATES[0]!)}
-                        className="h-11 px-5 rounded-xl text-[15px] font-semibold inline-flex items-center gap-2 cursor-pointer"
-                        style={{
-                          backgroundColor: isDarkTheme ? '#232631' : '#F1F5F9',
-                          color: pillFg,
-                          border: `1px solid ${pillBorder}`,
-                        }}
-                      >
-                        <Sparkles className="w-4 h-4" style={{ color: snapshot.brandAccentHex }} />
-                        <span>Launch Reveal Reel</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        data-testid="stage-empty-load-marquee"
-                        onClick={() => onLoadStageTemplate(STAGE_MOTION_TEMPLATES[1]!)}
-                        className="h-11 px-5 rounded-xl text-[15px] font-semibold inline-flex items-center gap-2 cursor-pointer"
-                        style={{
-                          backgroundColor: isDarkTheme ? '#232631' : '#F1F5F9',
-                          color: pillFg,
-                          border: `1px solid ${pillBorder}`,
-                        }}
-                      >
-                        <span>Full-Bleed Marquee</span>
-                      </button>
-                    </>
+                  {onOpenBrandKit && (
+                    <button
+                      type="button"
+                      data-testid="stage-empty-brand-kit"
+                      onClick={onOpenBrandKit}
+                      className="h-11 px-5 rounded-xl text-[15px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+                      style={{
+                        backgroundColor: isDarkTheme ? '#232631' : '#F1F5F9',
+                        color: pillFg,
+                        border: `1px solid ${pillBorder}`,
+                      }}
+                    >
+                      <Palette className="w-4 h-4" style={{ color: snapshot.brandAccentHex }} />
+                      <span>Brand Kit</span>
+                    </button>
                   )}
                 </div>
               </div>
@@ -1098,8 +1116,8 @@ export function MotionStageCanvas({
             color: '#FFFFFF',
           }}
         >
-          <Sparkles className="w-3 h-3" />
-          <span>+ Card</span>
+          <Plus className="w-3 h-3" />
+          <span>Card</span>
         </button>
 
         <button

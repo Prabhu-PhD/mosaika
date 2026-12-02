@@ -1,0 +1,579 @@
+{
+  "schema": "mosaika-workspace/1.0",
+  "exportedAtIso": "2026-12-02T04:19:52.444Z",
+  "studioMode": "stage",
+  "isDarkTheme": true,
+  "brandKit": {
+    "brandName": "Kinetix AI",
+    "tagline": "Autonomous Infrastructure at 60fps",
+    "primaryHex": "#6366F1",
+    "secondaryHex": "#10B981",
+    "surfaceHex": "#0B0D12",
+    "inkHex": "#F4F4F5",
+    "isDark": true,
+    "fontPairing": "tech",
+    "cornerStyle": "squircle",
+    "outerMargin": 32,
+    "guidelines": [
+      "High-contrast dark surfaces (#0B0D12) with luminous indigo accents",
+      "Pair live telemetry sparklines with concise single-line KPIs",
+      "Use crisp 1px hairline borders and subtle glass elevation",
+      "Animate entrances left-to-right following reading order"
+    ],
+    "voiceQuote": "JetBrains Mono"
+  },
+  "stageDurationSec": 6,
+  "snapToGrid": true,
+  "snapToBento": false,
+  "activeSlideIndex": 0,
+  "slides": [
+    {
+      "id": "slide_1",
+      "title": "Kinetix AI",
+      "customTitle": false,
+      "presetId": "web-hero",
+      "canvasWidth": 1440,
+      "canvasHeight": 900,
+      "canvasPadding": 32,
+      "boardX": 0,
+      "boardY": 0,
+      "boardColor": "none",
+      "canvasBgHex": "#0B0D12",
+      "brandAccentHex": "#6366F1",
+      "backdrop": "dusk",
+      "grainEnabled": true,
+      "cornerStyle": "squircle",
+      "fontPairing": "tech",
+      "hoverMode": "lift",
+      "motionSettings": {
+        "style": "stagger",
+        "speed": "smooth",
+        "staggerMs": 85,
+        "order": "reading",
+        "ambient": "none",
+        "choreography": "off",
+        "easing": "expo",
+        "cameraMotion": "none",
+        "loopDurationSec": 6,
+        "lightSweep": true,
+        "syncSlideshows": true,
+        "animateMetrics": true
+      },
+      "customBeats": [],
+      "activeDoc": {
+        "schemaVersion": "1.0",
+        "bentoId": "bnt_vyfujy",
+        "revision": 1,
+        "anchorRect": {
+          "left": 32,
+          "top": 32,
+          "width": 1376,
+          "height": 836
+        },
+        "params": {
+          "intent": "editorial-story",
+          "gridSystem": "swiss-12x6",
+          "count": 6,
+          "gutterPt": 16,
+          "radiusPt": 20,
+          "heroBias": 0.6,
+          "seed": 22109,
+          "stylePreset": "soft-modern",
+          "hierarchyMode": "hero-accent",
+          "morphEnabled": false
+        },
+        "tree": {
+          "kind": "split",
+          "nodeId": "n_11",
+          "axis": "vertical",
+          "ratio": 0.6706,
+          "first": {
+            "kind": "split",
+            "nodeId": "n_1",
+            "axis": "horizontal",
+            "ratio": 0.6732,
+            "first": {
+              "kind": "leaf",
+              "nodeId": "n_2",
+              "slotId": "slot_01",
+              "role": "hero",
+              "locked": false,
+              "contentHint": "Lead Visual / Story"
+            },
+            "second": {
+              "kind": "split",
+              "nodeId": "n_3",
+              "axis": "vertical",
+              "ratio": 0.6295,
+              "first": {
+                "kind": "split",
+                "nodeId": "n_4",
+                "axis": "vertical",
+                "ratio": 0.6058,
+                "first": {
+                  "kind": "leaf",
+                  "nodeId": "n_5",
+                  "slotId": "slot_04",
+                  "role": "standard",
+                  "locked": false,
+                  "contentHint": "Context"
+                },
+                "second": {
+                  "kind": "leaf",
+                  "nodeId": "n_6",
+                  "slotId": "slot_05",
+                  "role": "standard",
+                  "locked": false,
+                  "contentHint": "Takeaway"
+                }
+              },
+              "second": {
+                "kind": "leaf",
+                "nodeId": "n_7",
+                "slotId": "slot_06",
+                "role": "standard",
+                "locked": false,
+                "contentHint": "Detail Note"
+              }
+            }
+          },
+          "second": {
+            "kind": "split",
+            "nodeId": "n_8",
+            "axis": "horizontal",
+            "ratio": 0.5,
+            "first": {
+              "kind": "leaf",
+              "nodeId": "n_9",
+              "slotId": "slot_02",
+              "role": "standard",
+              "locked": false,
+              "contentHint": "Pull Quote"
+            },
+            "second": {
+              "kind": "leaf",
+              "nodeId": "n_10",
+              "slotId": "slot_03",
+              "role": "standard",
+              "locked": false,
+              "contentHint": "Key Stat"
+            }
+          }
+        },
+        "nextSlotSeq": 7
+      },
+      "cards": [
+        {
+          "id": "card_1",
+          "slotId": "slot_01",
+          "rect": {
+            "left": 32,
+            "top": 32,
+            "width": 912.02,
+            "height": 552.02
+          },
+          "cornerAdjustment": 0.0362,
+          "shapeName": "Bento Card 01",
+          "role": "hero",
+          "locked": false,
+          "zOrderIndex": 0,
+          "contentHint": "Lead Visual / Story",
+          "tags": {
+            "BENTO_SCHEMA": "1.0",
+            "BENTO_ID": "bnt_vyfujy",
+            "BENTO_SLOT_ID": "slot_01",
+            "BENTO_REV": "1",
+            "BENTO_STATE": "{\"schemaVersion\":\"1.0\",\"bentoId\":\"bnt_vyfujy\",\"revision\":1,\"anchorRect\":{\"left\":32,\"top\":32,\"width\":1376,\"height\":836},\"params\":{\"intent\":\"editorial-story\",\"gridSystem\":\"swiss-12x6\",\"count\":6,\"gutterPt\":16,\"radiusPt\":20,\"heroBias\":0.6,\"seed\":22109,\"stylePreset\":\"soft-modern\",\"hierarchyMode\":\"hero-accent\",\"morphEnabled\":false},\"tree\":{\"kind\":\"split\",\"nodeId\":\"n_11\",\"axis\":\"vertical\",\"ratio\":0.6706,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_1\",\"axis\":\"horizontal\",\"ratio\":0.6732,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_2\",\"slotId\":\"slot_01\",\"role\":\"hero\",\"locked\":false,\"contentHint\":\"Lead Visual / Story\"},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_3\",\"axis\":\"vertical\",\"ratio\":0.6295,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_4\",\"axis\":\"vertical\",\"ratio\":0.6058,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_5\",\"slotId\":\"slot_04\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Context\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_6\",\"slotId\":\"slot_05\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Takeaway\"}},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_7\",\"slotId\":\"slot_06\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Detail Note\"}}},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_8\",\"axis\":\"horizontal\",\"ratio\":0.5,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_9\",\"slotId\":\"slot_02\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Pull Quote\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_10\",\"slotId\":\"slot_03\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Key Stat\"}}},\"nextSlotSeq\":7}"
+          },
+          "text": "Kinetix AI\nAutonomous Infrastructure at 60fps",
+          "kicker": "BRAND GUIDELINES · SYSTEM 01",
+          "icon": "command",
+          "textAlign": "bl",
+          "blockType": "text",
+          "pattern": "rings",
+          "surfaceTreatment": "mesh",
+          "keyframes": [
+            {
+              "id": "enter_start_mx5macjf_v",
+              "timeSec": 0.05,
+              "x": -1008,
+              "y": 32,
+              "width": 912,
+              "height": 552,
+              "opacity": 0.9,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear"
+            },
+            {
+              "id": "enter_end_mx5macjf_w",
+              "timeSec": 0.85,
+              "x": 32,
+              "y": 32,
+              "width": 912,
+              "height": 552,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "ease-out"
+            }
+          ],
+          "style": {
+            "slotId": "slot_01",
+            "fillHex": "#6366F1",
+            "themeFillSlot": "Accent1",
+            "themeTintAndShade": 0,
+            "borderColorHex": null,
+            "borderWeightPt": 0,
+            "borderTransparency": 1,
+            "borderDashed": false,
+            "textColorHex": "#FFFFFF",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_2",
+          "slotId": "slot_02",
+          "rect": {
+            "left": 960.02,
+            "top": 32,
+            "width": 447.98,
+            "height": 410
+          },
+          "cornerAdjustment": 0.0488,
+          "shapeName": "Bento Card 02",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 1,
+          "contentHint": "Pull Quote",
+          "tags": {
+            "BENTO_SCHEMA": "1.0",
+            "BENTO_ID": "bnt_vyfujy",
+            "BENTO_SLOT_ID": "slot_02",
+            "BENTO_REV": "1",
+            "BENTO_STATE": "{\"schemaVersion\":\"1.0\",\"bentoId\":\"bnt_vyfujy\",\"revision\":1,\"anchorRect\":{\"left\":32,\"top\":32,\"width\":1376,\"height\":836},\"params\":{\"intent\":\"editorial-story\",\"gridSystem\":\"swiss-12x6\",\"count\":6,\"gutterPt\":16,\"radiusPt\":20,\"heroBias\":0.6,\"seed\":22109,\"stylePreset\":\"soft-modern\",\"hierarchyMode\":\"hero-accent\",\"morphEnabled\":false},\"tree\":{\"kind\":\"split\",\"nodeId\":\"n_11\",\"axis\":\"vertical\",\"ratio\":0.6706,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_1\",\"axis\":\"horizontal\",\"ratio\":0.6732,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_2\",\"slotId\":\"slot_01\",\"role\":\"hero\",\"locked\":false,\"contentHint\":\"Lead Visual / Story\"},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_3\",\"axis\":\"vertical\",\"ratio\":0.6295,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_4\",\"axis\":\"vertical\",\"ratio\":0.6058,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_5\",\"slotId\":\"slot_04\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Context\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_6\",\"slotId\":\"slot_05\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Takeaway\"}},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_7\",\"slotId\":\"slot_06\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Detail Note\"}}},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_8\",\"axis\":\"horizontal\",\"ratio\":0.5,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_9\",\"slotId\":\"slot_02\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Pull Quote\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_10\",\"slotId\":\"slot_03\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Key Stat\"}}},\"nextSlotSeq\":7}"
+          },
+          "text": "Color System\nPrimary|#6366F1\nSecondary|#10B981\nSurface|#0B0D12\nInk|#F4F4F5",
+          "kicker": "02 · PALETTE",
+          "icon": "sparkles",
+          "textAlign": "tl",
+          "blockType": "palette",
+          "pattern": "none",
+          "surfaceTreatment": "solid",
+          "keyframes": [
+            {
+              "id": "enter_start_mx5macjf_x",
+              "timeSec": 0.2,
+              "x": 1536,
+              "y": 32,
+              "width": 448,
+              "height": 410,
+              "opacity": 0.9,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear"
+            },
+            {
+              "id": "enter_end_mx5macjf_y",
+              "timeSec": 1,
+              "x": 960,
+              "y": 32,
+              "width": 448,
+              "height": 410,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "ease-out"
+            }
+          ],
+          "style": {
+            "slotId": "slot_02",
+            "fillHex": "#27272A",
+            "themeFillSlot": "Background1",
+            "themeTintAndShade": 0.08,
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.88,
+            "borderDashed": false,
+            "textColorHex": "#FFFFFF",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_3",
+          "slotId": "slot_03",
+          "rect": {
+            "left": 960.02,
+            "top": 458,
+            "width": 447.98,
+            "height": 410
+          },
+          "cornerAdjustment": 0.0488,
+          "shapeName": "Bento Card 03",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 2,
+          "contentHint": "Key Stat",
+          "tags": {
+            "BENTO_SCHEMA": "1.0",
+            "BENTO_ID": "bnt_vyfujy",
+            "BENTO_SLOT_ID": "slot_03",
+            "BENTO_REV": "1",
+            "BENTO_STATE": "{\"schemaVersion\":\"1.0\",\"bentoId\":\"bnt_vyfujy\",\"revision\":1,\"anchorRect\":{\"left\":32,\"top\":32,\"width\":1376,\"height\":836},\"params\":{\"intent\":\"editorial-story\",\"gridSystem\":\"swiss-12x6\",\"count\":6,\"gutterPt\":16,\"radiusPt\":20,\"heroBias\":0.6,\"seed\":22109,\"stylePreset\":\"soft-modern\",\"hierarchyMode\":\"hero-accent\",\"morphEnabled\":false},\"tree\":{\"kind\":\"split\",\"nodeId\":\"n_11\",\"axis\":\"vertical\",\"ratio\":0.6706,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_1\",\"axis\":\"horizontal\",\"ratio\":0.6732,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_2\",\"slotId\":\"slot_01\",\"role\":\"hero\",\"locked\":false,\"contentHint\":\"Lead Visual / Story\"},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_3\",\"axis\":\"vertical\",\"ratio\":0.6295,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_4\",\"axis\":\"vertical\",\"ratio\":0.6058,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_5\",\"slotId\":\"slot_04\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Context\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_6\",\"slotId\":\"slot_05\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Takeaway\"}},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_7\",\"slotId\":\"slot_06\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Detail Note\"}}},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_8\",\"axis\":\"horizontal\",\"ratio\":0.5,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_9\",\"slotId\":\"slot_02\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Pull Quote\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_10\",\"slotId\":\"slot_03\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Key Stat\"}}},\"nextSlotSeq\":7}"
+          },
+          "text": "Typography\nTechnical · Space Grotesk + Mono\nAa Bb Cc\nDisplay 48 · Headline 24 · Body 15",
+          "kicker": "03 · TYPE HIERARCHY",
+          "icon": "none",
+          "textAlign": "tl",
+          "blockType": "typography",
+          "pattern": "none",
+          "surfaceTreatment": "solid",
+          "keyframes": [
+            {
+              "id": "enter_start_mx5macjf_z",
+              "timeSec": 0.35,
+              "x": 960,
+              "y": 996,
+              "width": 448,
+              "height": 410,
+              "opacity": 0.9,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear"
+            },
+            {
+              "id": "enter_end_mx5macjf_10",
+              "timeSec": 1.15,
+              "x": 960,
+              "y": 458,
+              "width": 448,
+              "height": 410,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "ease-out"
+            }
+          ],
+          "style": {
+            "slotId": "slot_03",
+            "fillHex": "#27272A",
+            "themeFillSlot": "Background1",
+            "themeTintAndShade": 0.08,
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.88,
+            "borderDashed": false,
+            "textColorHex": "#FFFFFF",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_4",
+          "slotId": "slot_04",
+          "rect": {
+            "left": 32,
+            "top": 600.02,
+            "width": 332,
+            "height": 267.98
+          },
+          "cornerAdjustment": 0.0746,
+          "shapeName": "Bento Card 04",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 3,
+          "contentHint": "Context",
+          "tags": {
+            "BENTO_SCHEMA": "1.0",
+            "BENTO_ID": "bnt_vyfujy",
+            "BENTO_SLOT_ID": "slot_04",
+            "BENTO_REV": "1",
+            "BENTO_STATE": "{\"schemaVersion\":\"1.0\",\"bentoId\":\"bnt_vyfujy\",\"revision\":1,\"anchorRect\":{\"left\":32,\"top\":32,\"width\":1376,\"height\":836},\"params\":{\"intent\":\"editorial-story\",\"gridSystem\":\"swiss-12x6\",\"count\":6,\"gutterPt\":16,\"radiusPt\":20,\"heroBias\":0.6,\"seed\":22109,\"stylePreset\":\"soft-modern\",\"hierarchyMode\":\"hero-accent\",\"morphEnabled\":false},\"tree\":{\"kind\":\"split\",\"nodeId\":\"n_11\",\"axis\":\"vertical\",\"ratio\":0.6706,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_1\",\"axis\":\"horizontal\",\"ratio\":0.6732,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_2\",\"slotId\":\"slot_01\",\"role\":\"hero\",\"locked\":false,\"contentHint\":\"Lead Visual / Story\"},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_3\",\"axis\":\"vertical\",\"ratio\":0.6295,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_4\",\"axis\":\"vertical\",\"ratio\":0.6058,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_5\",\"slotId\":\"slot_04\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Context\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_6\",\"slotId\":\"slot_05\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Takeaway\"}},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_7\",\"slotId\":\"slot_06\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Detail Note\"}}},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_8\",\"axis\":\"horizontal\",\"ratio\":0.5,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_9\",\"slotId\":\"slot_02\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Pull Quote\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_10\",\"slotId\":\"slot_03\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Key Stat\"}}},\"nextSlotSeq\":7}"
+          },
+          "text": "Kinetix AI\nClear-Space 1× Margin Grid\nPrimary Mark & Proportion Lockup",
+          "kicker": "04 · LOGO LOCKUP",
+          "icon": "layers",
+          "textAlign": "tl",
+          "blockType": "logo",
+          "pattern": "none",
+          "surfaceTreatment": "solid",
+          "keyframes": [
+            {
+              "id": "enter_start_mx5macjf_11",
+              "timeSec": 0.55,
+              "x": 32,
+              "y": -364,
+              "width": 332,
+              "height": 268,
+              "opacity": 0.9,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear"
+            },
+            {
+              "id": "enter_end_mx5macjf_12",
+              "timeSec": 1.35,
+              "x": 32,
+              "y": 600,
+              "width": 332,
+              "height": 268,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "ease-out"
+            }
+          ],
+          "style": {
+            "slotId": "slot_04",
+            "fillHex": "#27272A",
+            "themeFillSlot": "Background1",
+            "themeTintAndShade": 0.08,
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.88,
+            "borderDashed": false,
+            "textColorHex": "#FFFFFF",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_5",
+          "slotId": "slot_05",
+          "rect": {
+            "left": 380,
+            "top": 600.02,
+            "width": 216.04,
+            "height": 267.98
+          },
+          "cornerAdjustment": 0.0926,
+          "shapeName": "Bento Card 05",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 4,
+          "contentHint": "Takeaway",
+          "tags": {
+            "BENTO_SCHEMA": "1.0",
+            "BENTO_ID": "bnt_vyfujy",
+            "BENTO_SLOT_ID": "slot_05",
+            "BENTO_REV": "1",
+            "BENTO_STATE": "{\"schemaVersion\":\"1.0\",\"bentoId\":\"bnt_vyfujy\",\"revision\":1,\"anchorRect\":{\"left\":32,\"top\":32,\"width\":1376,\"height\":836},\"params\":{\"intent\":\"editorial-story\",\"gridSystem\":\"swiss-12x6\",\"count\":6,\"gutterPt\":16,\"radiusPt\":20,\"heroBias\":0.6,\"seed\":22109,\"stylePreset\":\"soft-modern\",\"hierarchyMode\":\"hero-accent\",\"morphEnabled\":false},\"tree\":{\"kind\":\"split\",\"nodeId\":\"n_11\",\"axis\":\"vertical\",\"ratio\":0.6706,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_1\",\"axis\":\"horizontal\",\"ratio\":0.6732,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_2\",\"slotId\":\"slot_01\",\"role\":\"hero\",\"locked\":false,\"contentHint\":\"Lead Visual / Story\"},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_3\",\"axis\":\"vertical\",\"ratio\":0.6295,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_4\",\"axis\":\"vertical\",\"ratio\":0.6058,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_5\",\"slotId\":\"slot_04\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Context\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_6\",\"slotId\":\"slot_05\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Takeaway\"}},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_7\",\"slotId\":\"slot_06\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Detail Note\"}}},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_8\",\"axis\":\"horizontal\",\"ratio\":0.5,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_9\",\"slotId\":\"slot_02\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Pull Quote\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_10\",\"slotId\":\"slot_03\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Key Stat\"}}},\"nextSlotSeq\":7}"
+          },
+          "text": "Usage Standards\nHigh-contrast dark surfaces (#0B0D12) with luminous indigo accents\nPair live telemetry sparklines with concise single-line KPIs\nUse crisp 1px hairline borders and subtle glass elevation\nAnimate entrances left-to-right following reading order",
+          "kicker": "05 · PRINCIPLES",
+          "icon": "check",
+          "textAlign": "tl",
+          "blockType": "checklist",
+          "pattern": "none",
+          "surfaceTreatment": "solid",
+          "keyframes": [
+            {
+              "id": "enter_start_mx5macjf_13",
+              "timeSec": 0.7,
+              "x": 380,
+              "y": 600,
+              "width": 216,
+              "height": 268,
+              "opacity": 0,
+              "scale": 0.55,
+              "rotation": 0,
+              "easing": "linear"
+            },
+            {
+              "id": "enter_end_mx5macjf_14",
+              "timeSec": 1.5,
+              "x": 380,
+              "y": 600,
+              "width": 216,
+              "height": 268,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "ease-out"
+            }
+          ],
+          "style": {
+            "slotId": "slot_05",
+            "fillHex": "#27272A",
+            "themeFillSlot": "Background1",
+            "themeTintAndShade": 0.08,
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.88,
+            "borderDashed": false,
+            "textColorHex": "#FFFFFF",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_6",
+          "slotId": "slot_06",
+          "rect": {
+            "left": 612.04,
+            "top": 600.02,
+            "width": 331.98,
+            "height": 267.98
+          },
+          "cornerAdjustment": 0.0746,
+          "shapeName": "Bento Card 06",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 5,
+          "contentHint": "Detail Note",
+          "tags": {
+            "BENTO_SCHEMA": "1.0",
+            "BENTO_ID": "bnt_vyfujy",
+            "BENTO_SLOT_ID": "slot_06",
+            "BENTO_REV": "1",
+            "BENTO_STATE": "{\"schemaVersion\":\"1.0\",\"bentoId\":\"bnt_vyfujy\",\"revision\":1,\"anchorRect\":{\"left\":32,\"top\":32,\"width\":1376,\"height\":836},\"params\":{\"intent\":\"editorial-story\",\"gridSystem\":\"swiss-12x6\",\"count\":6,\"gutterPt\":16,\"radiusPt\":20,\"heroBias\":0.6,\"seed\":22109,\"stylePreset\":\"soft-modern\",\"hierarchyMode\":\"hero-accent\",\"morphEnabled\":false},\"tree\":{\"kind\":\"split\",\"nodeId\":\"n_11\",\"axis\":\"vertical\",\"ratio\":0.6706,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_1\",\"axis\":\"horizontal\",\"ratio\":0.6732,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_2\",\"slotId\":\"slot_01\",\"role\":\"hero\",\"locked\":false,\"contentHint\":\"Lead Visual / Story\"},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_3\",\"axis\":\"vertical\",\"ratio\":0.6295,\"first\":{\"kind\":\"split\",\"nodeId\":\"n_4\",\"axis\":\"vertical\",\"ratio\":0.6058,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_5\",\"slotId\":\"slot_04\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Context\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_6\",\"slotId\":\"slot_05\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Takeaway\"}},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_7\",\"slotId\":\"slot_06\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Detail Note\"}}},\"second\":{\"kind\":\"split\",\"nodeId\":\"n_8\",\"axis\":\"horizontal\",\"ratio\":0.5,\"first\":{\"kind\":\"leaf\",\"nodeId\":\"n_9\",\"slotId\":\"slot_02\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Pull Quote\"},\"second\":{\"kind\":\"leaf\",\"nodeId\":\"n_10\",\"slotId\":\"slot_03\",\"role\":\"standard\",\"locked\":false,\"contentHint\":\"Key Stat\"}}},\"nextSlotSeq\":7}"
+          },
+          "text": "JetBrains Mono\nKinetix AI · Brand Voice",
+          "kicker": "06 · VOICE",
+          "icon": "none",
+          "textAlign": "tl",
+          "blockType": "quote",
+          "pattern": "none",
+          "surfaceTreatment": "solid",
+          "keyframes": [
+            {
+              "id": "enter_start_mx5macjf_15",
+              "timeSec": 0.85,
+              "x": -428,
+              "y": 600,
+              "width": 332,
+              "height": 268,
+              "opacity": 0.9,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear"
+            },
+            {
+              "id": "enter_end_mx5macjf_16",
+              "timeSec": 1.65,
+              "x": 612,
+              "y": 600,
+              "width": 332,
+              "height": 268,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "ease-out"
+            }
+          ],
+          "style": {
+            "slotId": "slot_06",
+            "fillHex": "#27272A",
+            "themeFillSlot": "Background1",
+            "themeTintAndShade": 0.08,
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.88,
+            "borderDashed": false,
+            "textColorHex": "#FFFFFF",
+            "shadow": null
+          }
+        }
+      ]
+    }
+  ],
+  "stickyNotes": [],
+  "connectors": []
+}

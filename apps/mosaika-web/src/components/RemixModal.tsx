@@ -7,7 +7,14 @@ import {
   LAYOUT_INTENTS,
   previewTemplateLayout,
 } from '@bento/core';
-import { Bookmark, Clapperboard, FileText, LayoutGrid, Play, Sparkles, Wand2, X } from 'lucide-react';
+import { Bookmark, Clapperboard, Download, FileText, FolderOpen, LayoutGrid, Play, Sparkles, Wand2, X } from 'lucide-react';
+import {
+  buildFeaturedProjectJson,
+  FEATURED_PROJECTS,
+  type ExampleProjectCategory,
+  type FeaturedMosaikaProject,
+} from '../exampleProjects.js';
+import { triggerFileDownload } from '../exporters.js';
 import {
   parseNotesToBentoPlan,
   SAMPLE_NOTE_PROMPTS,
@@ -21,7 +28,17 @@ import { STUDIO_SHOWREELS, type StudioShowreel } from '../showreels.js';
 import { STAGE_MOTION_TEMPLATES, type StageMotionTemplate } from '../stageTemplates.js';
 import type { StudioSnapshot, WebStudioHost } from '../studioHost.js';
 
-export type TemplatesModalTab = 'showreels' | 'showcases' | 'notes' | 'layouts';
+export type TemplatesModalTab = 'examples' | 'showreels' | 'showcases' | 'notes' | 'layouts';
+
+const EXAMPLE_CATEGORIES: ReadonlyArray<'All' | ExampleProjectCategory> = [
+  'All',
+  'Motion Video',
+  'Brand Guidelines',
+  'Presentation',
+  'Web Layout',
+  'Social',
+  'Wireframe',
+];
 
 interface RemixModalProps {
   open: boolean;
@@ -139,6 +156,7 @@ export function RemixModal({
   onToast,
 }: RemixModalProps) {
   const [tab, setTab] = useState<TemplatesModalTab>(initialTab);
+  const [exampleCategory, setExampleCategory] = useState<'All' | ExampleProjectCategory>('All');
   const [category, setCategory] = useState<'All' | ShowcaseCategory>('All');
   const [notesText, setNotesText] = useState<string>(SAMPLE_NOTE_PROMPTS[0]!.markdown);
   const [layoutIntentTab, setLayoutIntentTab] = useState<LayoutIntent | '__saved__'>(
@@ -164,6 +182,11 @@ export function RemixModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
+  const filteredExamples = useMemo(() => {
+    if (exampleCategory === 'All') return FEATURED_PROJECTS;
+    return FEATURED_PROJECTS.filter((p) => p.category === exampleCategory);
+  }, [exampleCategory]);
+
   const filteredShowcases = useMemo(() => {
     if (category === 'All') return STUDIO_SHOWCASES;
     return STUDIO_SHOWCASES.filter((s) => s.category === category);
@@ -185,6 +208,23 @@ export function RemixModal({
   const muted = isDarkTheme ? '#9CA3AF' : '#64748B';
   const accentBg = isDarkTheme ? '#F4F4F5' : '#18181B';
   const accentFg = isDarkTheme ? '#111216' : '#FFFFFF';
+
+  const handleOpenExample = (proj: FeaturedMosaikaProject) => {
+    const json = buildFeaturedProjectJson(proj.id);
+    if (!json || !host.importWorkspaceJson(json)) return;
+    onThemeSync(proj.isDark);
+    onClose();
+    setTimeout(() => onFitAll?.(), 150);
+    onToast(`Opened "${proj.name}" (${proj.mode === 'stage' ? 'Stage Mode' : `${proj.boardCount} Boards`}).`);
+  };
+
+  const handleDownloadExample = (proj: FeaturedMosaikaProject) => {
+    const json = buildFeaturedProjectJson(proj.id);
+    if (!json) return;
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    triggerFileDownload(blob, proj.filename);
+    onToast(`Downloaded ${proj.filename}`);
+  };
 
   const handleApplyStageTemplate = (template: StageMotionTemplate) => {
     const { isDark } = host.applyStageTemplate(template);
@@ -280,17 +320,31 @@ export function RemixModal({
             </div>
           </div>
 
-          {/* 4-Tab Segmented Switch */}
+          {/* 5-Tab Segmented Switch */}
           <div className="flex items-center gap-2">
             <div
-              className="inline-flex items-center rounded-xl p-1"
+              className="inline-flex items-center rounded-xl p-1 flex-wrap"
               style={{ backgroundColor: well }}
             >
               <button
                 type="button"
+                data-testid="remix-tab-examples"
+                onClick={() => setTab('examples')}
+                className="h-7 px-2.5 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: tab === 'examples' ? surface : 'transparent',
+                  color: tab === 'examples' ? fg : muted,
+                  boxShadow: tab === 'examples' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>Examples ({FEATURED_PROJECTS.length})</span>
+              </button>
+              <button
+                type="button"
                 data-testid="remix-tab-showreels"
                 onClick={() => setTab('showreels')}
-                className="h-7 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="h-7 px-2.5 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 style={{
                   backgroundColor: tab === 'showreels' ? surface : 'transparent',
                   color: tab === 'showreels' ? fg : muted,
@@ -298,13 +352,13 @@ export function RemixModal({
                 }}
               >
                 <Clapperboard className="w-3.5 h-3.5" />
-                <span>Motion Reels ({STAGE_MOTION_TEMPLATES.length + STUDIO_SHOWREELS.length})</span>
+                <span>Reels ({STAGE_MOTION_TEMPLATES.length + STUDIO_SHOWREELS.length})</span>
               </button>
               <button
                 type="button"
                 data-testid="remix-tab-showcases"
                 onClick={() => setTab('showcases')}
-                className="h-7 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="h-7 px-2.5 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 style={{
                   backgroundColor: tab === 'showcases' ? surface : 'transparent',
                   color: tab === 'showcases' ? fg : muted,
@@ -318,7 +372,7 @@ export function RemixModal({
                 type="button"
                 data-testid="remix-tab-notes"
                 onClick={() => setTab('notes')}
-                className="h-7 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="h-7 px-2.5 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 style={{
                   backgroundColor: tab === 'notes' ? surface : 'transparent',
                   color: tab === 'notes' ? fg : muted,
@@ -332,7 +386,7 @@ export function RemixModal({
                 type="button"
                 data-testid="remix-tab-layouts"
                 onClick={() => setTab('layouts')}
-                className="h-7 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="h-7 px-2.5 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 style={{
                   backgroundColor: tab === 'layouts' ? surface : 'transparent',
                   color: tab === 'layouts' ? fg : muted,
@@ -349,13 +403,165 @@ export function RemixModal({
               aria-label="Close Templates"
               data-testid="btn-close-remix"
               onClick={onClose}
-              className="w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer shrink-0"
               style={{ backgroundColor: well, color: muted }}
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
+
+        {/* Tab -1: 8 Complete Featured .mosaika Example Projects */}
+        {tab === 'examples' && (
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            <div className="px-5 pt-3.5 pb-2.5 flex items-center justify-between gap-2 flex-wrap shrink-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {EXAMPLE_CATEGORIES.map((cat) => {
+                  const active = exampleCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      data-testid={`example-filter-${cat.toLowerCase().replace(/\s+/g, '-')}`}
+                      onClick={() => setExampleCategory(cat)}
+                      className="h-7 px-3 rounded-full text-[11.5px] font-medium cursor-pointer transition-colors"
+                      style={{
+                        backgroundColor: active ? accentBg : well,
+                        color: active ? accentFg : muted,
+                      }}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[11px] font-mono" style={{ color: muted }}>
+                Full <code>.mosaika</code> projects
+              </span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 pb-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {filteredExamples.map((proj) => (
+                  <div
+                    key={proj.id}
+                    data-testid={`example-card-${proj.id}`}
+                    className="rounded-2xl p-4 flex flex-col justify-between gap-3 transition-shadow hover:shadow-md"
+                    style={{
+                      backgroundColor: well,
+                      border: `1px solid ${border}`,
+                    }}
+                  >
+                    <div className="space-y-2.5">
+                      {/* Visual Mini Strip Header */}
+                      <div
+                        className="h-20 rounded-xl p-3 flex items-center justify-between gap-3 relative overflow-hidden"
+                        style={{
+                          backgroundColor: proj.bgHex,
+                          border: `1px solid ${border}`,
+                        }}
+                      >
+                        <div className="flex items-center gap-2 z-10">
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                            style={{ backgroundColor: proj.accentHex, color: '#FFFFFF' }}
+                          >
+                            {proj.category}
+                          </span>
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium"
+                            style={{
+                              backgroundColor: proj.isDark
+                                ? 'rgba(255,255,255,0.12)'
+                                : 'rgba(15,23,42,0.07)',
+                              color: proj.isDark ? '#E4E4E7' : '#334155',
+                            }}
+                          >
+                            {proj.mode === 'stage'
+                              ? `Stage · ${proj.cardCount} cards`
+                              : `${proj.boardCount} Boards`}
+                          </span>
+                        </div>
+
+                        {/* Stylized Bento Thumbnail Accent */}
+                        <div className="flex items-center gap-1.5 opacity-90 shrink-0">
+                          <div
+                            className="w-8 h-10 rounded-lg"
+                            style={{ backgroundColor: proj.accentHex }}
+                          />
+                          <div className="flex flex-col gap-1">
+                            <div
+                              className="w-6 h-4 rounded"
+                              style={{
+                                backgroundColor: proj.isDark
+                                  ? 'rgba(255,255,255,0.22)'
+                                  : 'rgba(15,23,42,0.14)',
+                              }}
+                            />
+                            <div
+                              className="w-6 h-5 rounded"
+                              style={{
+                                backgroundColor: proj.isDark
+                                  ? 'rgba(255,255,255,0.14)'
+                                  : 'rgba(15,23,42,0.09)',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <h3 className="text-[13.5px] font-semibold" style={{ color: fg }}>
+                          {proj.name}
+                        </h3>
+                        <p className="text-[11px] mt-1 leading-relaxed" style={{ color: muted }}>
+                          {proj.description}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {proj.highlights.map((h) => (
+                          <span
+                            key={h}
+                            className="px-2 py-0.5 rounded-md text-[10px] font-medium"
+                            style={{ backgroundColor: surface, color: muted, border: `1px solid ${border}` }}
+                          >
+                            {h}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        data-testid={`example-download-${proj.id}`}
+                        onClick={() => handleDownloadExample(proj)}
+                        className="h-8 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:opacity-85"
+                        style={{ backgroundColor: surface, color: fg, border: `1px solid ${border}` }}
+                        title={`Download ${proj.filename}`}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>.mosaika</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid={`example-open-${proj.id}`}
+                        onClick={() => handleOpenExample(proj)}
+                        className="flex-1 h-8 px-3 rounded-lg text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90"
+                        style={{ backgroundColor: accentBg, color: accentFg }}
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        <span>Open Project</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Tab 0: Single-Stage Keyframe Reels + Multi-Artboard Showreels */}
         {tab === 'showreels' && (

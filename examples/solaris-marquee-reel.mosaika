@@ -1,0 +1,611 @@
+{
+  "schema": "mosaika-workspace/1.0",
+  "exportedAtIso": "2026-12-02T04:19:52.414Z",
+  "studioMode": "stage",
+  "isDarkTheme": true,
+  "brandKit": {
+    "brandName": "Mosaika Studio",
+    "tagline": "Structured Bento Design & Motion System",
+    "primaryHex": "#2563EB",
+    "secondaryHex": "#0EA5E9",
+    "surfaceHex": "#F4F5F8",
+    "inkHex": "#111827",
+    "isDark": false,
+    "fontPairing": "swiss",
+    "cornerStyle": "squircle",
+    "outerMargin": 32,
+    "guidelines": [
+      "Maintain consistent outer margin across every canvas",
+      "Lead with one clear Hero anchor per frame",
+      "Pair high-contrast ink with clean surface elevation",
+      "Use restrained motion curves with clear reading hierarchy"
+    ],
+    "voiceQuote": "Clarity is architecture — every box earns its space."
+  },
+  "stageDurationSec": 8,
+  "snapToGrid": true,
+  "snapToBento": false,
+  "activeSlideIndex": 0,
+  "slides": [
+    {
+      "id": "slide_2",
+      "title": "Full-Bleed Marquee Reel",
+      "customTitle": true,
+      "presetId": "web-hero",
+      "canvasWidth": 1440,
+      "canvasHeight": 900,
+      "canvasPadding": 28,
+      "boardX": 0,
+      "boardY": 0,
+      "boardColor": "none",
+      "canvasBgHex": "#0B0D12",
+      "brandAccentHex": "#6366F1",
+      "backdrop": "dusk",
+      "grainEnabled": true,
+      "cornerStyle": "squircle",
+      "fontPairing": "display",
+      "hoverMode": "lift",
+      "motionSettings": {
+        "style": "stagger",
+        "speed": "smooth",
+        "staggerMs": 85,
+        "order": "reading",
+        "ambient": "none",
+        "choreography": "off",
+        "easing": "expo",
+        "cameraMotion": "none",
+        "loopDurationSec": 6,
+        "lightSweep": true,
+        "syncSlideshows": true,
+        "animateMetrics": true
+      },
+      "customBeats": [],
+      "activeDoc": {
+        "schemaVersion": "1.0",
+        "bentoId": "bnt_4wi2jp",
+        "revision": 1,
+        "anchorRect": {
+          "left": 28,
+          "top": 28,
+          "width": 1384,
+          "height": 844
+        },
+        "params": {
+          "intent": "executive-brief",
+          "gridSystem": "swiss-12x6",
+          "count": 6,
+          "gutterPt": 16,
+          "radiusPt": 20,
+          "heroBias": 0.65,
+          "seed": 48219,
+          "stylePreset": "soft-modern",
+          "hierarchyMode": "hero-accent",
+          "morphEnabled": false
+        },
+        "tree": {
+          "kind": "split",
+          "nodeId": "n_6",
+          "axis": "horizontal",
+          "ratio": 0.5,
+          "first": {
+            "kind": "split",
+            "nodeId": "n_1",
+            "axis": "vertical",
+            "ratio": 0.6706,
+            "first": {
+              "kind": "split",
+              "nodeId": "n_2",
+              "axis": "vertical",
+              "ratio": 0.5,
+              "first": {
+                "kind": "leaf",
+                "nodeId": "n_3",
+                "slotId": "slot_01",
+                "role": "standard",
+                "locked": false,
+                "contentHint": "Key Metric"
+              },
+              "second": {
+                "kind": "leaf",
+                "nodeId": "n_4",
+                "slotId": "slot_02",
+                "role": "standard",
+                "locked": false,
+                "contentHint": "Strategic Driver"
+              }
+            },
+            "second": {
+              "kind": "leaf",
+              "nodeId": "n_5",
+              "slotId": "slot_03",
+              "role": "standard",
+              "locked": false,
+              "contentHint": "Supporting Proof"
+            }
+          },
+          "second": {
+            "kind": "split",
+            "nodeId": "n_7",
+            "axis": "vertical",
+            "ratio": 0.6706,
+            "first": {
+              "kind": "split",
+              "nodeId": "n_8",
+              "axis": "vertical",
+              "ratio": 0.5,
+              "first": {
+                "kind": "leaf",
+                "nodeId": "n_9",
+                "slotId": "slot_04",
+                "role": "standard",
+                "locked": false,
+                "contentHint": "Next Step"
+              },
+              "second": {
+                "kind": "leaf",
+                "nodeId": "n_10",
+                "slotId": "slot_05",
+                "role": "standard",
+                "locked": false,
+                "contentHint": "Risk & Mitigation"
+              }
+            },
+            "second": {
+              "kind": "leaf",
+              "nodeId": "n_11",
+              "slotId": "slot_06",
+              "role": "standard",
+              "locked": false,
+              "contentHint": "Owner & Timeline"
+            }
+          }
+        },
+        "nextSlotSeq": 7
+      },
+      "cards": [
+        {
+          "id": "card_1",
+          "slotId": "slot_01",
+          "rect": {
+            "left": 28,
+            "top": 28,
+            "width": 1384,
+            "height": 380
+          },
+          "cornerAdjustment": 0.08,
+          "shapeKind": "rect",
+          "shapeName": "Stage Card 1",
+          "role": "hero",
+          "locked": false,
+          "zOrderIndex": 0,
+          "tags": {},
+          "text": "Continuous Modular Showcase\nFull-bleed linear marquee strip paired with an anchored editorial masthead.",
+          "kicker": "MARQUEE SYSTEM",
+          "icon": "layers",
+          "textAlign": "bl",
+          "blockType": "text",
+          "pattern": "dots",
+          "surfaceTreatment": "mesh",
+          "customFillHex": null,
+          "keyframes": [
+            {
+              "timeSec": 0,
+              "x": 28,
+              "y": 28,
+              "width": 1384,
+              "height": 380,
+              "opacity": 0,
+              "scale": 0.96,
+              "rotation": 0,
+              "easing": "ease-out",
+              "id": "tpl_0_0_mx5macik_g"
+            },
+            {
+              "timeSec": 0.8,
+              "x": 28,
+              "y": 28,
+              "width": 1384,
+              "height": 380,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "ease-out",
+              "id": "tpl_0_1_mx5macik_h"
+            },
+            {
+              "timeSec": 8,
+              "x": 28,
+              "y": 28,
+              "width": 1384,
+              "height": 380,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_0_2_mx5macik_i"
+            }
+          ],
+          "style": {
+            "slotId": "slot_01",
+            "fillHex": "#6366F1",
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.86,
+            "borderDashed": false,
+            "textColorHex": "#FFFFFF",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_2",
+          "slotId": "slot_02",
+          "rect": {
+            "left": 28,
+            "top": 428,
+            "width": 460,
+            "height": 444
+          },
+          "cornerAdjustment": 0.08,
+          "shapeKind": "rect",
+          "shapeName": "Stage Card 2",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 1,
+          "tags": {},
+          "text": "01 · Precision Grids\nOuter margin locked, inner tiles 100% free.",
+          "kicker": "MODULE A",
+          "icon": "command",
+          "textAlign": "tl",
+          "blockType": "text",
+          "pattern": "none",
+          "surfaceTreatment": "glass",
+          "customFillHex": null,
+          "keyframes": [
+            {
+              "timeSec": 0,
+              "x": 28,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_1_0_mx5macik_j"
+            },
+            {
+              "timeSec": 8,
+              "x": -1420,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_1_1_mx5macik_k"
+            }
+          ],
+          "style": {
+            "slotId": "slot_02",
+            "fillHex": "#16181F",
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.86,
+            "borderDashed": false,
+            "textColorHex": "#F4F4F5",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_3",
+          "slotId": "slot_03",
+          "rect": {
+            "left": 508,
+            "top": 428,
+            "width": 460,
+            "height": 444
+          },
+          "cornerAdjustment": 0.08,
+          "shapeKind": "rect",
+          "shapeName": "Stage Card 3",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 2,
+          "tags": {},
+          "text": "99.9%\nUptime SLA\nZero-latency playback",
+          "kicker": "MODULE B",
+          "icon": "zap",
+          "textAlign": "tl",
+          "blockType": "kpi",
+          "pattern": "none",
+          "surfaceTreatment": "glass",
+          "customFillHex": null,
+          "keyframes": [
+            {
+              "timeSec": 0,
+              "x": 508,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_2_0_mx5macil_l"
+            },
+            {
+              "timeSec": 8,
+              "x": -940,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_2_1_mx5macil_m"
+            }
+          ],
+          "style": {
+            "slotId": "slot_03",
+            "fillHex": "#16181F",
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.86,
+            "borderDashed": false,
+            "textColorHex": "#F4F4F5",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_4",
+          "slotId": "slot_04",
+          "rect": {
+            "left": 988,
+            "top": 428,
+            "width": 460,
+            "height": 444
+          },
+          "cornerAdjustment": 0.08,
+          "shapeKind": "rect",
+          "shapeName": "Stage Card 4",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 3,
+          "tags": {},
+          "text": "Growth Curve\n+184% QoQ\n20, 34, 48, 60, 72, 86, 98",
+          "kicker": "MODULE C",
+          "icon": "trending",
+          "textAlign": "tl",
+          "blockType": "chart",
+          "widgetVariant": "bars",
+          "pattern": "none",
+          "surfaceTreatment": "glass",
+          "customFillHex": null,
+          "keyframes": [
+            {
+              "timeSec": 0,
+              "x": 988,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_3_0_mx5macil_n"
+            },
+            {
+              "timeSec": 8,
+              "x": -460,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_3_1_mx5macil_o"
+            }
+          ],
+          "style": {
+            "slotId": "slot_04",
+            "fillHex": "#16181F",
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.86,
+            "borderDashed": false,
+            "textColorHex": "#F4F4F5",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_5",
+          "slotId": "slot_05",
+          "rect": {
+            "left": 20,
+            "top": 428,
+            "width": 460,
+            "height": 444
+          },
+          "cornerAdjustment": 0.08,
+          "shapeKind": "rect",
+          "shapeName": "Stage Card 5",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 4,
+          "tags": {},
+          "text": "04 · Live Video Clips\nDrop MP4 or WebM into any tile.",
+          "kicker": "MODULE D",
+          "icon": "globe",
+          "textAlign": "tl",
+          "blockType": "text",
+          "pattern": "none",
+          "surfaceTreatment": "solid",
+          "customFillHex": "#4F46E5",
+          "keyframes": [
+            {
+              "timeSec": 0,
+              "x": 1468,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_4_0_mx5macil_p"
+            },
+            {
+              "timeSec": 8,
+              "x": 20,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_4_1_mx5macil_q"
+            }
+          ],
+          "style": {
+            "slotId": "slot_05",
+            "fillHex": "#4F46E5",
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.86,
+            "borderDashed": false,
+            "textColorHex": "#FFFFFF",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_6",
+          "slotId": "slot_06",
+          "rect": {
+            "left": 500,
+            "top": 428,
+            "width": 460,
+            "height": 444
+          },
+          "cornerAdjustment": 0.08,
+          "shapeKind": "rect",
+          "shapeName": "Stage Card 6",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 5,
+          "tags": {},
+          "text": "05 · Export 4K MP4\nDirect browser capture with zero AE.",
+          "kicker": "MODULE E",
+          "icon": "sparkles",
+          "textAlign": "tl",
+          "blockType": "text",
+          "pattern": "none",
+          "surfaceTreatment": "glass",
+          "customFillHex": null,
+          "keyframes": [
+            {
+              "timeSec": 0,
+              "x": 1948,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_5_0_mx5macil_r"
+            },
+            {
+              "timeSec": 8,
+              "x": 500,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_5_1_mx5macil_s"
+            }
+          ],
+          "style": {
+            "slotId": "slot_06",
+            "fillHex": "#16181F",
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.86,
+            "borderDashed": false,
+            "textColorHex": "#F4F4F5",
+            "shadow": null
+          }
+        },
+        {
+          "id": "card_7",
+          "slotId": "slot_07",
+          "rect": {
+            "left": 980,
+            "top": 428,
+            "width": 460,
+            "height": 444
+          },
+          "cornerAdjustment": 0.08,
+          "shapeKind": "rect",
+          "shapeName": "Stage Card 7",
+          "role": "standard",
+          "locked": false,
+          "zOrderIndex": 6,
+          "tags": {},
+          "text": "06 · Seamless Loop\nRepeats endlessly across the stage.",
+          "kicker": "MODULE F",
+          "icon": "shield",
+          "textAlign": "tl",
+          "blockType": "text",
+          "pattern": "none",
+          "surfaceTreatment": "glass",
+          "customFillHex": null,
+          "keyframes": [
+            {
+              "timeSec": 0,
+              "x": 2428,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_6_0_mx5macil_t"
+            },
+            {
+              "timeSec": 8,
+              "x": 980,
+              "y": 428,
+              "width": 460,
+              "height": 444,
+              "opacity": 1,
+              "scale": 1,
+              "rotation": 0,
+              "easing": "linear",
+              "id": "tpl_6_1_mx5macil_u"
+            }
+          ],
+          "style": {
+            "slotId": "slot_07",
+            "fillHex": "#16181F",
+            "borderColorHex": "#FFFFFF",
+            "borderWeightPt": 0.75,
+            "borderTransparency": 0.86,
+            "borderDashed": false,
+            "textColorHex": "#F4F4F5",
+            "shadow": null
+          }
+        }
+      ]
+    }
+  ],
+  "stickyNotes": [],
+  "connectors": []
+}

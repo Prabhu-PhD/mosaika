@@ -224,6 +224,7 @@ export interface StudioConnector {
 
 export interface StudioSnapshot {
   studioMode: StudioMode;
+  isDarkTheme: boolean;
   brandKit: BrandKit;
   snapToGrid: boolean;
   snapToBento: boolean;
@@ -400,6 +401,7 @@ export class WebStudioHost implements IBentoHost {
   private cardSeq = 1;
   private version = 1;
   private isDarkTheme = false;
+  private disablePersistence = false;
   private cachedSnapshot!: StudioSnapshot;
 
   private readonly stateListeners = new Set<() => void>();
@@ -409,7 +411,9 @@ export class WebStudioHost implements IBentoHost {
     initialSharePayload?: ShareableStudioPayload | null;
     skipDefaultSeed?: boolean;
     startBlank?: boolean;
+    disablePersistence?: boolean;
   }) {
+    this.disablePersistence = Boolean(options?.disablePersistence);
     const initialPreset = CANVAS_PRESETS[0]!;
     this.presetId = initialPreset.id;
     this.canvasWidth = initialPreset.width;
@@ -827,6 +831,7 @@ export class WebStudioHost implements IBentoHost {
   }
 
   private persistToLocalStorage(): void {
+    if (this.disablePersistence) return;
     try {
       if (typeof globalThis.localStorage === 'undefined') return;
       const payload = this.toSharePayload();
@@ -1027,6 +1032,7 @@ export class WebStudioHost implements IBentoHost {
     this.syncActiveSlideRecord();
     this.cachedSnapshot = {
       studioMode: this.studioMode,
+      isDarkTheme: this.isDarkTheme,
       brandKit: { ...this.brandKit, guidelines: [...this.brandKit.guidelines] },
       snapToGrid: this.snapToGrid,
       snapToBento: this.snapToBento,
@@ -4328,7 +4334,9 @@ export class WebStudioHost implements IBentoHost {
   }
 
   /**
-   * Idea #6: Portable offline `.mosaika` workspace JSON serialization (all Artboards, Sticky Notes & Node Arrows).
+   * Portable offline `.mosaika` project serialization:
+   * Captures Studio Mode (Stage / Boards), Theme, Brand Kit, Stage Timeline settings,
+   * all Artboards, Card Keyframes, Sticky Notes & Node Connectors losslessly.
    */
   public exportWorkspaceJson(): string {
     this.syncActiveSlideRecord();
@@ -4336,6 +4344,12 @@ export class WebStudioHost implements IBentoHost {
       {
         schema: 'mosaika-workspace/1.0',
         exportedAtIso: new Date().toISOString(),
+        studioMode: this.studioMode,
+        isDarkTheme: this.isDarkTheme,
+        brandKit: this.brandKit,
+        stageDurationSec: this.stageDurationSec,
+        snapToGrid: this.snapToGrid,
+        snapToBento: this.snapToBento,
         activeSlideIndex: this.activeSlideIndex,
         slides: this.slides,
         stickyNotes: this.stickyNotes,
@@ -4350,6 +4364,12 @@ export class WebStudioHost implements IBentoHost {
     try {
       const parsed = JSON.parse(raw) as {
         schema?: string;
+        studioMode?: StudioMode;
+        isDarkTheme?: boolean;
+        brandKit?: BrandKit;
+        stageDurationSec?: number;
+        snapToGrid?: boolean;
+        snapToBento?: boolean;
         activeSlideIndex?: number;
         slides?: StudioSlideRecord[];
         stickyNotes?: StudioStickyNote[];
@@ -4358,17 +4378,58 @@ export class WebStudioHost implements IBentoHost {
       if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) return false;
 
       this.pushUndo();
-      this.slides = parsed.slides;
+      this.slides = JSON.parse(JSON.stringify(parsed.slides)) as StudioSlideRecord[];
       this.slideSeq = parsed.slides.length + 1;
-      this.stickyNotes = Array.isArray(parsed.stickyNotes) ? parsed.stickyNotes : [];
-      this.connectors = Array.isArray(parsed.connectors) ? parsed.connectors : [];
+      this.stickyNotes = Array.isArray(parsed.stickyNotes)
+        ? (JSON.parse(JSON.stringify(parsed.stickyNotes)) as StudioStickyNote[])
+        : [];
+      this.connectors = Array.isArray(parsed.connectors)
+        ? (JSON.parse(JSON.stringify(parsed.connectors)) as StudioConnector[])
+        : [];
       this.activeSlideIndex = Math.max(
         0,
         Math.min(parsed.slides.length - 1, parsed.activeSlideIndex ?? 0)
       );
+
+      if (parsed.brandKit) {
+        this.brandKit = {
+          ...DEFAULT_BRAND_KIT,
+          ...parsed.brandKit,
+          guidelines: Array.isArray(parsed.brandKit.guidelines)
+            ? [...parsed.brandKit.guidelines]
+            : [...DEFAULT_BRAND_KIT.guidelines],
+        };
+      }
+      if (typeof parsed.isDarkTheme === 'boolean') {
+        this.isDarkTheme = parsed.isDarkTheme;
+      }
+      if (typeof parsed.stageDurationSec === 'number' && Number.isFinite(parsed.stageDurationSec)) {
+        this.stageDurationSec = Math.max(2, Math.min(20, Math.round(parsed.stageDurationSec)));
+      }
+      if (typeof parsed.snapToGrid === 'boolean') {
+        this.snapToGrid = parsed.snapToGrid;
+      }
+      if (typeof parsed.snapToBento === 'boolean') {
+        this.snapToBento = parsed.snapToBento;
+      }
+
       const target = this.slides[this.activeSlideIndex]!;
+      this.storyboardPlaying = false;
       this.loadSlideRecordIntoActiveCanvas(target);
       this.syncCardSeqFromSlides();
+
+      // Restore mode explicitly (infer 'boards' if >1 slides and no explicit studioMode saved)
+      this.studioMode =
+        parsed.studioMode === 'stage' || parsed.studioMode === 'boards'
+          ? parsed.studioMode
+          : this.slides.length > 1
+            ? 'boards'
+            : 'stage';
+      this.stageTimeSec = 0;
+      const hasStageKfs = this.cards.some((c) => c.keyframes && c.keyframes.length >= 2);
+      this.stagePlaying = this.studioMode === 'stage' && hasStageKfs;
+      this.motionPlaying = false;
+
       this.persistToLocalStorage();
       this.emitChange(true);
       return true;
