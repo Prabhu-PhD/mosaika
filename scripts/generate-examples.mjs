@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { packExampleAssets } from './pack-example-assets.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,6 +24,10 @@ function loadEsbuild() {
 }
 
 async function main() {
+  // 1. Always re-pack visual assets -> apps/mosaika-web/src/exampleAssets.ts first
+  const packedAssets = packExampleAssets();
+  console.log(`Packed ${packedAssets.length} visual assets into src/exampleAssets.ts`);
+
   const esbuild = loadEsbuild();
   const tmpFile = path.join(
     os.tmpdir(),
@@ -43,10 +48,18 @@ async function main() {
     const mod = await import(pathToFileURL(tmpFile).href);
     const { FEATURED_PROJECTS, buildFeaturedProjectJson } = mod;
     if (!Array.isArray(FEATURED_PROJECTS) || typeof buildFeaturedProjectJson !== 'function') {
-      throw new Error('Could not load FEATURED_PROJECTS / buildFeaturedProjectJson from exampleProjects.ts');
+      throw new Error(
+        'Could not load FEATURED_PROJECTS / buildFeaturedProjectJson from exampleProjects.ts'
+      );
     }
 
     fs.mkdirSync(examplesDir, { recursive: true });
+    // Remove stale .mosaika files so examples/ always mirrors FEATURED_PROJECTS cleanly
+    for (const existing of fs.readdirSync(examplesDir)) {
+      if (existing.endsWith('.mosaika')) {
+        fs.unlinkSync(path.join(examplesDir, existing));
+      }
+    }
 
     const rows = [];
     for (const project of FEATURED_PROJECTS) {
@@ -54,26 +67,34 @@ async function main() {
       if (!json) {
         throw new Error(`buildFeaturedProjectJson returned null for "${project.id}"`);
       }
+      const parsed = JSON.parse(json);
+      const slideCards = parsed.slides.flatMap((s) => s.cards);
+      const imageCards = slideCards.filter(
+        (c) => Boolean(c.imageDataUrl) || (Array.isArray(c.images) && c.images.length > 0)
+      ).length;
+
       const outPath = path.join(examplesDir, `${project.id}.mosaika`);
       fs.writeFileSync(outPath, `${json}\n`, 'utf8');
       const kb = (Buffer.byteLength(json, 'utf8') / 1024).toFixed(1);
-      console.log(`  Generated ${path.relative(rootDir, outPath)} (${kb} KB)`);
-      rows.push({ project, fileName: `${project.id}.mosaika`, kb });
+      console.log(
+        `  Generated ${path.relative(rootDir, outPath)} (${kb} KB · ${parsed.slides.length} board(s) · ${slideCards.length} cards · ${imageCards} media card(s))`
+      );
+      rows.push({ project, fileName: `${project.id}.mosaika`, kb, imageCards });
     }
 
     const readmeLines = [
-      '# Mosaika Featured `.mosaika` Example Projects',
+      '# Mosaika Flagship `.mosaika` Showcase Projects',
       '',
-      `Ready-to-open workspace files showcasing Mosaika Web Studio (${rows.length} complete projects across Motion Reels, Brand Guidelines, Presentations, Web Layouts, Social Campaigns, and Placeholder Wireframes).`,
+      `${rows.length} art-directed, asset-rich studio projects built around four fictitious design brands (**SORA Acoustic**, **KŌRO Botanical**, **VELORA Mobility**, and **AETHER Studio**) with bespoke product photography, UI mockups, vector emblem, and realistic specs.`,
       '',
       '## How to Open',
       '',
-      '1. **Inside Mosaika Web Studio:** Click **Examples** in the top bar (or **Explore 8 Examples** on an empty stage) and click **Open Project** on any card.',
+      '1. **Inside Mosaika Web Studio:** Click **Examples** in the top bar (or **Explore 4 Examples** on an empty stage) and click **Open Project** on any showcase.',
       '2. **Drag & Drop:** Drag any `.mosaika` file below directly onto the Motion Stage canvas.',
       '',
-      '## Included Projects',
+      '## Flagship Projects',
       '',
-      '| Project | Category | Mode | File | Highlights |',
+      '| Brand & Project | Category | Mode | File | Highlights |',
       '| :--- | :--- | :--- | :--- | :--- |',
       ...rows.map(
         ({ project, fileName, kb }) =>
@@ -82,7 +103,7 @@ async function main() {
       '',
       '---',
       '',
-      'Regenerate these files after editing `apps/mosaika-web/src/exampleProjects.ts` with:',
+      'Regenerate `exampleAssets.ts` and all 4 flagship `.mosaika` files with:',
       '',
       '```bash',
       'node scripts/generate-examples.mjs',
@@ -90,7 +111,7 @@ async function main() {
       '',
     ];
     fs.writeFileSync(path.join(examplesDir, 'README.md'), readmeLines.join('\n'), 'utf8');
-    console.log(`Generated ${rows.length} featured .mosaika projects -> ${examplesDir}`);
+    console.log(`Generated ${rows.length} flagship .mosaika projects -> ${examplesDir}`);
   } finally {
     if (fs.existsSync(tmpFile)) {
       fs.unlinkSync(tmpFile);

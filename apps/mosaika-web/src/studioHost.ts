@@ -423,7 +423,11 @@ export class WebStudioHost implements IBentoHost {
 
     if (options?.initialSharePayload) {
       this.hydrateFromSharePayload(options.initialSharePayload);
-    } else if (!this.tryRestoreFromLocalStorage() && !options?.skipDefaultSeed && !options?.startBlank) {
+    } else if (
+      (this.disablePersistence || !this.tryRestoreFromLocalStorage()) &&
+      !options?.skipDefaultSeed &&
+      !options?.startBlank
+    ) {
       this.seedStarterLayout();
     }
     this.ensurePrimarySlide();
@@ -916,6 +920,23 @@ export class WebStudioHost implements IBentoHost {
       seenStickies.add(n.id);
     }
     this.stickySeq = maxSticky;
+
+    let maxSlide = this.slideSeq;
+    const seenSlides = new Set<string>();
+    for (const s of this.slides) {
+      const m = /^slide_(\d+)$/.exec(s.id);
+      if (m) {
+        const num = Number.parseInt(m[1]!, 10);
+        if (Number.isFinite(num) && num >= maxSlide) {
+          maxSlide = num + 1;
+        }
+      }
+      if (seenSlides.has(s.id)) {
+        s.id = `slide_${maxSlide++}`;
+      }
+      seenSlides.add(s.id);
+    }
+    this.slideSeq = maxSlide;
 
     let maxConn = this.connectorSeq;
     const validIds = new Set([

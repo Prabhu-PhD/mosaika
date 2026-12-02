@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { MosaikaLogo } from '@bento/ui';
 import {
   Check,
@@ -27,7 +27,7 @@ import { ExportModal } from './components/ExportModal.js';
 import { FloatingDock } from './components/FloatingDock.js';
 import { MotionStageCanvas } from './components/MotionStageCanvas.js';
 import { PresentOverlay } from './components/PresentOverlay.js';
-import { RemixModal, type TemplatesModalTab } from './components/RemixModal.js';
+import type { TemplatesModalTab } from './components/RemixModal.js';
 import { SpatialWhiteboard } from './components/SpatialWhiteboard.js';
 import { SplashScreen } from './components/SplashScreen.js';
 import { StageKeyframeTimeline } from './components/StageKeyframeTimeline.js';
@@ -36,6 +36,10 @@ import { decodeSharePayload, encodeSharePayload } from './exporters.js';
 import { CANVAS_PRESETS } from './presets.js';
 import { evaluateCardAtTime } from './stageTimeline.js';
 import { WebStudioHost } from './studioHost.js';
+
+const LazyRemixModal = lazy(() =>
+  import('./components/RemixModal.js').then((m) => ({ default: m.RemixModal }))
+);
 
 const PRESET_GROUPS = ['Web', 'Social', 'Print'] as const;
 
@@ -422,7 +426,7 @@ export function App() {
             type="button"
             data-testid="topbar-btn-examples"
             onClick={() => openTemplates('examples')}
-            title="Browse and open 8 complete .mosaika example projects"
+            title="Browse and open 4 flagship .mosaika example projects"
             className="h-8 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             style={{ backgroundColor: well, color: fg }}
           >
@@ -945,17 +949,21 @@ export function App() {
         />
       )}
 
-      <RemixModal
-        open={templatesOpen}
-        initialTab={templatesTab}
-        host={host}
-        snapshot={snapshot}
-        isDarkTheme={isDark}
-        onThemeSync={(nextDark) => setTheme(nextDark ? 'dark' : 'light')}
-        onFitAll={() => setFitAllSignal((s) => s + 1)}
-        onClose={() => setTemplatesOpen(false)}
-        onToast={showToast}
-      />
+      {templatesOpen && (
+        <Suspense fallback={null}>
+          <LazyRemixModal
+            open={templatesOpen}
+            initialTab={templatesTab}
+            host={host}
+            snapshot={snapshot}
+            isDarkTheme={isDark}
+            onThemeSync={(nextDark) => setTheme(nextDark ? 'dark' : 'light')}
+            onFitAll={() => setFitAllSignal((s) => s + 1)}
+            onClose={() => setTemplatesOpen(false)}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
 
       <BrandKitModal
         open={brandKitOpen}

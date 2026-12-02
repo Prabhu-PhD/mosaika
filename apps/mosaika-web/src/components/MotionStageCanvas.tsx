@@ -617,7 +617,7 @@ export function MotionStageCanvas({
                     Start from an Example or Build from Scratch
                   </h2>
                   <p className="text-[15px] mt-2 leading-relaxed" style={{ color: pillMuted }}>
-                    Explore 8 finished projects (videos, brand books, pitch decks, web layouts),
+                    Explore 4 flagship showcase projects (launch reel, brand book, pitch deck, web grid),
                     add your own cards, or drop a <code>.mosaika</code> file anywhere here.
                   </p>
                 </div>
@@ -632,7 +632,7 @@ export function MotionStageCanvas({
                       style={{ backgroundColor: snapshot.brandAccentHex, color: '#FFFFFF' }}
                     >
                       <FolderOpen className="w-4 h-4" />
-                      <span>Explore 8 Examples</span>
+                      <span>Explore 4 Examples</span>
                     </button>
                   )}
 

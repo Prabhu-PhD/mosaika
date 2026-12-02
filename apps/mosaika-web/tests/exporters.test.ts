@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildChoreographyBeats,
   evaluateCameraTransform,
@@ -1243,10 +1243,11 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     expect(pptxBytes.length).toBeGreaterThan(2000);
   });
 
-  it('builds and imports all 8 Featured .mosaika Example Projects with zero static card overlaps', () => {
-    expect(FEATURED_PROJECTS).toHaveLength(8);
+  it('builds and imports all 4 Flagship Real-Asset .mosaika Showcase Projects with zero card overlaps', () => {
+    expect(FEATURED_PROJECTS).toHaveLength(4);
 
     for (const proj of FEATURED_PROJECTS) {
+      expect(proj.previewImage.startsWith('data:image/'), `${proj.id} previewImage`).toBe(true);
       const raw = buildFeaturedProjectJson(proj.id);
       expect(raw, `${proj.id} should serialize to .mosaika JSON`).not.toBeNull();
       const parsed = JSON.parse(raw!);
@@ -1264,19 +1265,49 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
       const totalCards = allSlideSnaps.reduce((acc, s) => acc + s.cards.length, 0);
       expect(totalCards, `${proj.id} total cards`).toBe(proj.cardCount);
 
+      const cardsWithImages = allSlideSnaps
+        .flatMap((s) => s.cards)
+        .filter((c) => Boolean(c.imageDataUrl) || (c.images?.length ?? 0) > 0);
+      expect(cardsWithImages.length, `${proj.id} real embedded media cards`).toBeGreaterThanOrEqual(3);
+
       for (const slideSnap of allSlideSnaps) {
         const boardTitle = slideSnap.slides[slideSnap.activeSlideIndex]?.title ?? slideSnap.presetId;
         expect(slideSnap.cards.length, `${proj.id} (${boardTitle}) cards`).toBeGreaterThan(0);
-        const staticCards = slideSnap.cards.filter((c) => !c.keyframes || c.keyframes.length === 0);
-        for (let i = 0; i < staticCards.length; i++) {
-          const a = staticCards[i]!;
-          for (let j = i + 1; j < staticCards.length; j++) {
-            const b = staticCards[j]!;
-            const overlapX = Math.min(a.rect.left + a.rect.width, b.rect.left + b.rect.width) - Math.max(a.rect.left, b.rect.left);
-            const overlapY = Math.min(a.rect.top + a.rect.height, b.rect.top + b.rect.height) - Math.max(a.rect.top, b.rect.top);
+
+        const boxes = slideSnap.cards.map((c) => {
+          if (proj.mode === 'stage' && c.keyframes && c.keyframes.length > 0) {
+            const pose = evaluateCardAtTime(
+              c,
+              2.0,
+              slideSnap.canvasWidth,
+              slideSnap.canvasHeight
+            );
+            return {
+              id: c.id,
+              left: pose.x,
+              top: pose.y,
+              width: pose.width,
+              height: pose.height,
+            };
+          }
+          return {
+            id: c.id,
+            left: c.rect.left,
+            top: c.rect.top,
+            width: c.rect.width,
+            height: c.rect.height,
+          };
+        });
+
+        for (let i = 0; i < boxes.length; i++) {
+          const a = boxes[i]!;
+          for (let j = i + 1; j < boxes.length; j++) {
+            const b = boxes[j]!;
+            const overlapX = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
+            const overlapY = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top);
             expect(
               overlapX > 1 && overlapY > 1,
-              `${proj.id} static card overlap between ${a.id} and ${b.id} (${overlapX.toFixed(1)}x${overlapY.toFixed(1)})`
+              `${proj.id} card overlap between ${a.id} and ${b.id} (${overlapX.toFixed(1)}x${overlapY.toFixed(1)})`
             ).toBe(false);
           }
         }
@@ -1284,73 +1315,112 @@ describe('Mosaika Web Studio — exporters & live reflow', () => {
     }
   });
 
-  it('preserves full .mosaika round-trip fidelity (Stage keyframes, Snap options, Brand Kit, Multi-Board Notes & Connectors, Wireframe Placeholders)', () => {
-    // 1. Stage mode round-trip (keyframes, stageDurationSec, snapToGrid, snapToBento)
-    const launchRaw = buildFeaturedProjectJson('saas-launch-reel')!;
-    const stageHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
-    expect(stageHost.importWorkspaceJson(launchRaw)).toBe(true);
-    stageHost.setSnapOptions({ snapToGrid: false, snapToBento: true });
-    const stageBefore = stageHost.getSnapshot();
-    const stageKfBefore = stageBefore.cards.reduce((n, c) => n + (c.keyframes?.length ?? 0), 0);
-    expect(stageKfBefore).toBeGreaterThan(0);
+  it('preserves full .mosaika round-trip fidelity & image/PPTX/React export across SORA, KORO, VELORA, and AETHER', async () => {
+    // 1. SORA Acoustic launch reel: keyframes, custom durations, snap options, embedded photos & iPhone mockup
+    const soraRaw = buildFeaturedProjectJson('sora-s1-launch-reel')!;
+    const soraHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(soraHost.importWorkspaceJson(soraRaw)).toBe(true);
+    soraHost.setSnapOptions({ snapToGrid: false, snapToBento: true });
+    const soraBefore = soraHost.getSnapshot();
+    expect(soraBefore.stageDurationSec).toBe(7);
+    expect(soraBefore.cards.reduce((n, c) => n + (c.keyframes?.length ?? 0), 0)).toBeGreaterThanOrEqual(10);
 
-    const stageRoundTripHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
-    expect(stageRoundTripHost.importWorkspaceJson(stageHost.exportWorkspaceJson())).toBe(true);
-    const stageAfter = stageRoundTripHost.getSnapshot();
-    expect(stageAfter.studioMode).toBe('stage');
-    expect(stageAfter.isDarkTheme).toBe(stageBefore.isDarkTheme);
-    expect(stageAfter.stageDurationSec).toBe(stageBefore.stageDurationSec);
-    expect(stageAfter.snapToGrid).toBe(false);
-    expect(stageAfter.snapToBento).toBe(true);
-    expect(stageAfter.cards.map((c) => c.keyframes?.length ?? 0)).toEqual(
-      stageBefore.cards.map((c) => c.keyframes?.length ?? 0)
+    const soraRtHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(soraRtHost.importWorkspaceJson(soraHost.exportWorkspaceJson())).toBe(true);
+    const soraAfter = soraRtHost.getSnapshot();
+    expect(soraAfter.studioMode).toBe('stage');
+    expect(soraAfter.isDarkTheme).toBe(true);
+    expect(soraAfter.stageDurationSec).toBe(7);
+    expect(soraAfter.snapToGrid).toBe(false);
+    expect(soraAfter.snapToBento).toBe(true);
+    expect(soraAfter.brandKit.brandName).toBe('SORA Acoustic');
+    expect(soraAfter.cards.find((c) => c.blockType === 'mockup')?.widgetVariant).toBe('iphone');
+    expect(soraAfter.cards.find((c) => c.blockType === 'mockup')?.imageDataUrl).toContain('data:image/jpeg;base64,');
+
+    // 2. KORO Botanical Brand Book: 3 boards, custom PNG emblem, photography slideshow, SVG/HTML/PPTX export
+    const koroRaw = buildFeaturedProjectJson('koro-botanical-brand-book')!;
+    const koroHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(koroHost.importWorkspaceJson(koroRaw)).toBe(true);
+    const koroRtHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(koroRtHost.importWorkspaceJson(koroHost.exportWorkspaceJson())).toBe(true);
+    const koroSnap = koroRtHost.getSnapshot();
+    expect(koroSnap.studioMode).toBe('boards');
+    expect(koroSnap.isDarkTheme).toBe(false);
+    expect(koroSnap.slides).toHaveLength(3);
+    expect(koroSnap.connectors).toHaveLength(2);
+    expect(koroSnap.brandKit.brandName).toBe('KŌRO Botanical');
+    expect(koroSnap.brandKit.logoDataUrl).toContain('data:image/png;base64,');
+    const koroLogoCard = koroSnap.cards.find((c) => c.blockType === 'logo');
+    expect(koroLogoCard?.imageDataUrl).toContain('data:image/png;base64,');
+
+    const koroAllSnaps = koroRtHost.getAllSlideSnapshots();
+    const koroBoard1Svg = exportToSvg(koroAllSnaps[0]!);
+    expect(koroBoard1Svg).toContain('data:image/jpeg;base64,');
+    // Logo card image renders only inside its 1× clear-space frame, never duplicated as full-bleed bg
+    expect(koroBoard1Svg.match(/data:image\/png;base64,/g)?.length ?? 0).toBe(1);
+    expect(exportToHtmlTailwind(koroAllSnaps[1]!)).toContain('#1F2A24');
+    const koroPptx = await exportDeckToPptxBytes(koroAllSnaps);
+    expect(koroPptx.length).toBeGreaterThan(20000);
+
+    // 3. VELORA Mobility Series B Deck: 3 slides, 2 sticky notes, 2 connectors, browser mockup, PPTX export
+    const veloraRaw = buildFeaturedProjectJson('velora-series-b-deck')!;
+    const veloraHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(veloraHost.importWorkspaceJson(veloraRaw)).toBe(true);
+    const veloraRtHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(veloraRtHost.importWorkspaceJson(veloraHost.exportWorkspaceJson())).toBe(true);
+    const veloraSnap = veloraRtHost.getSnapshot();
+    expect(veloraSnap.studioMode).toBe('boards');
+    expect(veloraSnap.slides).toHaveLength(3);
+    expect(new Set(veloraSnap.slides.map((s) => s.id)).size).toBe(3);
+    expect(veloraSnap.stickyNotes).toHaveLength(2);
+    expect(veloraSnap.connectors).toHaveLength(2);
+    expect(veloraSnap.brandKit.brandName).toBe('VELORA Mobility');
+    const veloraAllSnaps = veloraRtHost.getAllSlideSnapshots();
+    const veloraSvgs = veloraAllSnaps.map((snap, idx) => exportToSvg(snap, { idPrefix: `b${idx}-` }));
+    const veloraIdLists = veloraSvgs.map((svg) =>
+      Array.from(svg.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]!)
     );
+    const combinedIds = veloraIdLists.flat();
+    expect(combinedIds.length).toBeGreaterThan(15);
+    expect(new Set(combinedIds).size).toBe(combinedIds.length);
+    const veloraPptx = await exportDeckToPptxBytes(veloraAllSnaps);
+    expect(veloraPptx.length).toBeGreaterThan(20000);
 
-    // 2. Boards presentation deck round-trip (4 slides, stickyNotes, connectors, brandKit)
-    const deckRaw = buildFeaturedProjectJson('series-a-pitch-deck')!;
-    const deckHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
-    expect(deckHost.importWorkspaceJson(deckRaw)).toBe(true);
-    const deckBefore = deckHost.getSnapshot();
-    expect(deckBefore.slides).toHaveLength(4);
-    expect(deckBefore.stickyNotes).toHaveLength(2);
-    expect(deckBefore.connectors).toHaveLength(3);
+    // Ensure buildFeaturedProjectJson stays isolated even when localStorage has another multi-slide deck!
+    const storageMap = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      get length() {
+        return storageMap.size;
+      },
+      clear: () => storageMap.clear(),
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      key: (i: number) => Array.from(storageMap.keys())[i] ?? null,
+      removeItem: (k: string) => {
+        storageMap.delete(k);
+      },
+      setItem: (k: string, v: string) => {
+        storageMap.set(k, v);
+      },
+    });
+    try {
+      const koroActiveHost = new WebStudioHost({ startBlank: true });
+      expect(koroActiveHost.importWorkspaceJson(koroRaw)).toBe(true);
+      const isolatedVelora = JSON.parse(buildFeaturedProjectJson('velora-series-b-deck')!);
+      expect(isolatedVelora.slides).toHaveLength(3);
+      expect(new Set(isolatedVelora.slides.map((s: { id: string }) => s.id)).size).toBe(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
 
-    const deckRoundTripHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
-    expect(deckRoundTripHost.importWorkspaceJson(deckHost.exportWorkspaceJson())).toBe(true);
-    const deckAfter = deckRoundTripHost.getSnapshot();
-    expect(deckAfter.studioMode).toBe('boards');
-    expect(deckAfter.slides).toHaveLength(4);
-    expect(deckAfter.stickyNotes).toHaveLength(2);
-    expect(deckAfter.connectors).toHaveLength(3);
-    expect(deckAfter.brandKit.brandName).toBe(deckBefore.brandKit.brandName);
-    expect(deckAfter.brandKit.primaryHex).toBe(deckBefore.brandKit.primaryHex);
-
-    // 3. Brand Book custom brandKit round-trip
-    const brandRaw = buildFeaturedProjectJson('atelier-nord-brand-book')!;
-    const brandHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
-    expect(brandHost.importWorkspaceJson(brandRaw)).toBe(true);
-    const brandBefore = brandHost.getSnapshot();
-    const brandRoundTripHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
-    expect(brandRoundTripHost.importWorkspaceJson(brandHost.exportWorkspaceJson())).toBe(true);
-    const brandAfter = brandRoundTripHost.getSnapshot();
-    expect(brandAfter.studioMode).toBe('boards');
-    expect(brandAfter.isDarkTheme).toBe(false);
-    expect(brandAfter.slides).toHaveLength(3);
-    expect(brandAfter.brandKit.brandName).toBe(brandBefore.brandKit.brandName);
-    expect(brandAfter.brandKit.primaryHex).toBe(brandBefore.brandKit.primaryHex);
-
-    // 4. Designer Asset Placeholder Wireframe preserves clickable mockup/image/video/logo cards
-    const wireRaw = buildFeaturedProjectJson('designer-asset-wireframe')!;
-    const wireHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
-    expect(wireHost.importWorkspaceJson(wireRaw)).toBe(true);
-    const wireSnap = wireHost.getSnapshot();
-    expect(wireSnap.studioMode).toBe('stage');
-    expect(wireSnap.cards).toHaveLength(6);
-    const mockupCard = wireSnap.cards.find((c) => c.blockType === 'mockup');
-    expect(mockupCard).toBeDefined();
-    expect(mockupCard!.widgetVariant).toBe('none');
-    expect(wireSnap.cards.some((c) => c.blockType === 'image')).toBe(true);
-    expect(wireSnap.cards.some((c) => c.blockType === 'video')).toBe(true);
-    expect(wireSnap.cards.some((c) => c.blockType === 'logo')).toBe(true);
+    // 4. AETHER Studio Web Feature Bento: dark neo-glass stage, browser mockup, SDK code & React export
+    const aetherRaw = buildFeaturedProjectJson('aether-3d-web-bento')!;
+    const aetherHost = new WebStudioHost({ startBlank: true, disablePersistence: true });
+    expect(aetherHost.importWorkspaceJson(aetherRaw)).toBe(true);
+    const aetherSnap = aetherHost.getSnapshot();
+    expect(aetherSnap.studioMode).toBe('stage');
+    expect(aetherSnap.isDarkTheme).toBe(true);
+    expect(aetherSnap.cards).toHaveLength(6);
+    expect(aetherSnap.cards.find((c) => c.blockType === 'mockup')?.widgetVariant).toBe('browser');
+    expect(exportToReactFramerMotion(aetherSnap)).toContain('@aether-3d/react');
   });
 });

@@ -188,17 +188,21 @@ function wrapTextLines(text: string, maxCharsPerLine: number, maxLines: number):
  * Uses pure vector primitives (<rect>, <path>, <clipPath>, <image>, <text>/<tspan>) with
  * zero <foreignObject> so it opens cleanly in every design app and renders crisp Retina PNGs.
  */
-export function exportToSvg(snapshot: StudioSnapshot): string {
+export function exportToSvg(
+  snapshot: StudioSnapshot,
+  options?: { idPrefix?: string }
+): string {
   const { canvasWidth: w, canvasHeight: h, canvasBgHex, cards, backdrop, grainEnabled } = snapshot;
   const isDarkBg = canvasBgHex.toLowerCase() === '#0d0f0f' || canvasBgHex.toLowerCase() === '#090a0d';
   const palette = computeBackdropPalette(snapshot.brandAccentHex, isDarkBg);
   const fontSpec = getFontPairing(snapshot.fontPairing);
+  const px = options?.idPrefix ?? '';
 
   const defs: string[] = [
-    `<filter id="mosaika-shadow" x="-10%" y="-10%" width="120%" height="124%">` +
+    `<filter id="${px}mosaika-shadow" x="-10%" y="-10%" width="120%" height="124%">` +
       `<feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.09"/>` +
       `</filter>`,
-    `<linearGradient id="mosaika-scrim" x1="0" y1="0" x2="0" y2="1">` +
+    `<linearGradient id="${px}mosaika-scrim" x1="0" y1="0" x2="0" y2="1">` +
       `<stop offset="0%" stop-color="#000000" stop-opacity="0.08"/>` +
       `<stop offset="55%" stop-color="#000000" stop-opacity="0.22"/>` +
       `<stop offset="100%" stop-color="#000000" stop-opacity="0.72"/>` +
@@ -209,28 +213,28 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
 
   if (backdrop === 'aurora') {
     defs.push(
-      `<radialGradient id="bg-aurora-a" cx="18%" cy="18%" r="58%"><stop offset="0%" stop-color="${palette.blobA}" stop-opacity="0.48"/><stop offset="100%" stop-color="${palette.blobA}" stop-opacity="0"/></radialGradient>`,
-      `<radialGradient id="bg-aurora-b" cx="84%" cy="24%" r="54%"><stop offset="0%" stop-color="${palette.blobB}" stop-opacity="0.44"/><stop offset="100%" stop-color="${palette.blobB}" stop-opacity="0"/></radialGradient>`,
-      `<radialGradient id="bg-aurora-c" cx="55%" cy="88%" r="58%"><stop offset="0%" stop-color="${palette.blobC}" stop-opacity="0.42"/><stop offset="100%" stop-color="${palette.blobC}" stop-opacity="0"/></radialGradient>`
+      `<radialGradient id="${px}bg-aurora-a" cx="18%" cy="18%" r="58%"><stop offset="0%" stop-color="${palette.blobA}" stop-opacity="0.48"/><stop offset="100%" stop-color="${palette.blobA}" stop-opacity="0"/></radialGradient>`,
+      `<radialGradient id="${px}bg-aurora-b" cx="84%" cy="24%" r="54%"><stop offset="0%" stop-color="${palette.blobB}" stop-opacity="0.44"/><stop offset="100%" stop-color="${palette.blobB}" stop-opacity="0"/></radialGradient>`,
+      `<radialGradient id="${px}bg-aurora-c" cx="55%" cy="88%" r="58%"><stop offset="0%" stop-color="${palette.blobC}" stop-opacity="0.42"/><stop offset="100%" stop-color="${palette.blobC}" stop-opacity="0"/></radialGradient>`
     );
     layers.push(
       `<rect x="0" y="0" width="${w}" height="${h}" fill="${palette.baseBg}"/>`,
-      `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bg-aurora-a)"/>`,
-      `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bg-aurora-b)"/>`,
-      `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bg-aurora-c)"/>`
+      `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#${px}bg-aurora-a)"/>`,
+      `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#${px}bg-aurora-b)"/>`,
+      `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#${px}bg-aurora-c)"/>`
     );
   } else if (backdrop === 'dusk') {
     defs.push(
-      `<linearGradient id="bg-dusk" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${isDarkBg ? '#0B0F1A' : '#FDFBF7'}"/><stop offset="52%" stop-color="${isDarkBg ? '#131826' : '#F3F4F8'}"/><stop offset="100%" stop-color="${isDarkBg ? '#1C1628' : '#EBF0F9'}"/></linearGradient>`
+      `<linearGradient id="${px}bg-dusk" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${isDarkBg ? '#0B0F1A' : '#FDFBF7'}"/><stop offset="52%" stop-color="${isDarkBg ? '#131826' : '#F3F4F8'}"/><stop offset="100%" stop-color="${isDarkBg ? '#1C1628' : '#EBF0F9'}"/></linearGradient>`
     );
-    layers.push(`<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bg-dusk)"/>`);
+    layers.push(`<rect x="0" y="0" width="${w}" height="${h}" fill="url(#${px}bg-dusk)"/>`);
   } else if (backdrop === 'dots') {
     defs.push(
-      `<pattern id="bg-dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.4" fill="${palette.dotColor}"/></pattern>`
+      `<pattern id="${px}bg-dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.4" fill="${palette.dotColor}"/></pattern>`
     );
     layers.push(
       `<rect x="0" y="0" width="${w}" height="${h}" fill="${escapeXml(canvasBgHex)}"/>`,
-      `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#bg-dots)"/>`
+      `<rect x="0" y="0" width="${w}" height="${h}" fill="url(#${px}bg-dots)"/>`
     );
   } else if (backdrop === 'photo' && snapshot.backdropImageUrl) {
     layers.push(
@@ -242,7 +246,7 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
   }
 
   for (const card of cards) {
-    const clipId = `clip-${card.slotId}`;
+    const clipId = `${px}clip-${card.slotId}`;
     const rx = +(card.cornerAdjustment * Math.min(card.rect.width, card.rect.height)).toFixed(2);
     const useSquircle =
       snapshot.cornerStyle === 'squircle' &&
@@ -263,7 +267,7 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
         ? 'rgba(20, 22, 29, 0.54)'
         : 'rgba(255, 255, 255, 0.68)'
       : hasGrad
-        ? `url(#grad-${card.slotId})`
+        ? `url(#${px}grad-${card.slotId})`
         : card.style.fillHex
           ? escapeXml(card.style.fillHex)
           : 'none';
@@ -276,12 +280,12 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
         : 'none';
     const strokeW = isGlass ? 1.25 : card.style.borderWeightPt;
     const dashAttr = card.style.borderDashed ? ` stroke-dasharray="6 4"` : '';
-    const filterAttr = card.style.shadow ? ` filter="url(#mosaika-shadow)"` : '';
+    const filterAttr = card.style.shadow ? ` filter="url(#${px}mosaika-shadow)"` : '';
 
     if (hasGrad && card.style.fillHex) {
       const stops = computeGradientStops(card.style.fillHex);
       defs.push(
-        `<linearGradient id="grad-${card.slotId}" x1="0%" y1="0%" x2="100%" y2="100%">` +
+        `<linearGradient id="${px}grad-${card.slotId}" x1="0%" y1="0%" x2="100%" y2="100%">` +
           `<stop offset="0%" stop-color="${stops.startHex}"/>` +
           `<stop offset="52%" stop-color="${stops.midHex}"/>` +
           `<stop offset="100%" stop-color="${stops.endHex}"/>` +
@@ -289,7 +293,7 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
       );
       if (card.surfaceTreatment === 'mesh') {
         defs.push(
-          `<radialGradient id="mesh-${card.slotId}" cx="85%" cy="18%" r="62%">` +
+          `<radialGradient id="${px}mesh-${card.slotId}" cx="85%" cy="18%" r="62%">` +
             `<stop offset="0%" stop-color="${stops.glowHex}" stop-opacity="0.42"/>` +
             `<stop offset="100%" stop-color="${stops.glowHex}" stop-opacity="0"/>` +
             `</radialGradient>`
@@ -320,12 +324,12 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
 
     if (hasGrad && card.surfaceTreatment === 'mesh') {
       cardParts.push(
-        `<g clip-path="url(#${clipId})"><rect x="${card.rect.left}" y="${card.rect.top}" width="${card.rect.width}" height="${card.rect.height}" fill="url(#mesh-${card.slotId})"/></g>`
+        `<g clip-path="url(#${clipId})"><rect x="${card.rect.left}" y="${card.rect.top}" width="${card.rect.width}" height="${card.rect.height}" fill="url(#${px}mesh-${card.slotId})"/></g>`
       );
     }
 
     if (card.pattern && card.pattern !== 'none') {
-      const patId = `pat-${card.slotId}`;
+      const patId = `${px}pat-${card.slotId}`;
       const patDef = buildCardPatternDefString(patId, card.pattern, card.style.textColorHex);
       if (patDef) {
         defs.push(patDef);
@@ -335,12 +339,12 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
       }
     }
 
-    if (card.imageDataUrl && card.blockType !== 'mockup') {
+    if (card.imageDataUrl && card.blockType !== 'mockup' && card.blockType !== 'logo') {
       cardParts.push(
         `<g clip-path="url(#${clipId})">` +
           `<image href="${escapeXml(card.imageDataUrl)}" x="${card.rect.left}" y="${card.rect.top}" width="${card.rect.width}" height="${card.rect.height}" preserveAspectRatio="xMidYMid slice"/>` +
           (card.hasScrim
-            ? `<rect x="${card.rect.left}" y="${card.rect.top}" width="${card.rect.width}" height="${card.rect.height}" fill="url(#mosaika-scrim)"/>`
+            ? `<rect x="${card.rect.left}" y="${card.rect.top}" width="${card.rect.width}" height="${card.rect.height}" fill="url(#${px}mosaika-scrim)"/>`
             : '') +
           `</g>`
       );
@@ -643,8 +647,8 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
         const titleEl = `<text x="${textX.toFixed(1)}" y="${(card.rect.top + padTop + fontSize).toFixed(1)}" fill="${escapeXml(card.style.textColorHex)}" font-size="${fontSize}" font-weight="600" font-family="${escapeXml(fontSpec.headingFamily)}">${escapeXml(mLines[0] ?? 'Product Preview')}</text>`;
         let frameSvg = '';
         if (device === 'browser') {
-          const devW = Math.min(card.rect.width * 0.88, 360);
-          const devH = Math.max(84, card.rect.height * 0.56);
+          const devW = Math.min(card.rect.width * 0.9, 700);
+          const devH = Math.max(84, card.rect.height * 0.64);
           const devX = card.rect.left + (card.rect.width - devW) / 2;
           const devY = card.rect.top + card.rect.height - devH + 10;
           frameSvg =
@@ -658,8 +662,8 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
               ? `<image href="${escapeXml(card.imageDataUrl)}" x="${(devX + 2).toFixed(1)}" y="${(devY + 24).toFixed(1)}" width="${(devW - 4).toFixed(1)}" height="${(devH - 26).toFixed(1)}" preserveAspectRatio="xMidYMin slice"/>`
               : '');
         } else if (device === 'macbook') {
-          const devW = Math.min(card.rect.width * 0.84, 340);
-          const devH = Math.max(82, card.rect.height * 0.52);
+          const devW = Math.min(card.rect.width * 0.86, 640);
+          const devH = Math.max(82, card.rect.height * 0.58);
           const devX = card.rect.left + (card.rect.width - devW) / 2;
           const devY = card.rect.top + card.rect.height - devH - 8;
           frameSvg =
@@ -705,15 +709,15 @@ export function exportToSvg(snapshot: StudioSnapshot): string {
       }
     }
 
-    layers.push(`<g id="${card.slotId}">${cardParts.join('')}</g>`);
+    layers.push(`<g id="${px}${card.slotId}">${cardParts.join('')}</g>`);
   }
 
   if (grainEnabled) {
     defs.push(
-      `<filter id="mosaika-grain"><feTurbulence type="fractalNoise" baseFrequency="0.78" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>`
+      `<filter id="${px}mosaika-grain"><feTurbulence type="fractalNoise" baseFrequency="0.78" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>`
     );
     layers.push(
-      `<rect x="0" y="0" width="${w}" height="${h}" filter="url(#mosaika-grain)" opacity="${isDarkBg ? '0.06' : '0.045'}"/>`
+      `<rect x="0" y="0" width="${w}" height="${h}" filter="url(#${px}mosaika-grain)" opacity="${isDarkBg ? '0.06' : '0.045'}"/>`
     );
   }
 

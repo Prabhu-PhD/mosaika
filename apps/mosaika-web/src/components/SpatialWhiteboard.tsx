@@ -192,7 +192,7 @@ function InactiveBoardPreview({
 }) {
   const svgMarkup = useMemo(() => {
     if (boardSnapshot.cards.length === 0) return null;
-    return exportToSvg(boardSnapshot);
+    return exportToSvg(boardSnapshot, { idPrefix: `b${boardSnapshot.activeSlideIndex ?? 0}-` });
   }, [boardSnapshot]);
 
   if (!svgMarkup) {

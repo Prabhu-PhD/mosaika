@@ -36,8 +36,6 @@ const EXAMPLE_CATEGORIES: ReadonlyArray<'All' | ExampleProjectCategory> = [
   'Brand Guidelines',
   'Presentation',
   'Web Layout',
-  'Social',
-  'Wireframe',
 ];
 
 interface RemixModalProps {
@@ -411,7 +409,7 @@ export function RemixModal({
           </div>
         </div>
 
-        {/* Tab -1: 8 Complete Featured .mosaika Example Projects */}
+        {/* Tab -1: 4 Flagship Art-Directed .mosaika Showcase Projects */}
         {tab === 'examples' && (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="px-5 pt-3.5 pb-2.5 flex items-center justify-between gap-2 flex-wrap shrink-0">
@@ -436,7 +434,7 @@ export function RemixModal({
                 })}
               </div>
               <span className="text-[11px] font-mono" style={{ color: muted }}>
-                Full <code>.mosaika</code> projects
+                Flagship <code>.mosaika</code> showcases
               </span>
             </div>
 
@@ -446,66 +444,65 @@ export function RemixModal({
                   <div
                     key={proj.id}
                     data-testid={`example-card-${proj.id}`}
-                    className="rounded-2xl p-4 flex flex-col justify-between gap-3 transition-shadow hover:shadow-md"
+                    className="group rounded-2xl p-4 flex flex-col justify-between gap-3 transition-shadow hover:shadow-md"
                     style={{
                       backgroundColor: well,
                       border: `1px solid ${border}`,
                     }}
                   >
                     <div className="space-y-2.5">
-                      {/* Visual Mini Strip Header */}
+                      {/* Full-bleed Photographic Showcase Cover */}
                       <div
-                        className="h-20 rounded-xl p-3 flex items-center justify-between gap-3 relative overflow-hidden"
+                        className="h-44 rounded-xl relative overflow-hidden"
                         style={{
                           backgroundColor: proj.bgHex,
                           border: `1px solid ${border}`,
                         }}
                       >
-                        <div className="flex items-center gap-2 z-10">
-                          <span
-                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                            style={{ backgroundColor: proj.accentHex, color: '#FFFFFF' }}
-                          >
-                            {proj.category}
-                          </span>
-                          <span
-                            className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium"
-                            style={{
-                              backgroundColor: proj.isDark
-                                ? 'rgba(255,255,255,0.12)'
-                                : 'rgba(15,23,42,0.07)',
-                              color: proj.isDark ? '#E4E4E7' : '#334155',
-                            }}
-                          >
-                            {proj.mode === 'stage'
-                              ? `Stage · ${proj.cardCount} cards`
-                              : `${proj.boardCount} Boards`}
-                          </span>
-                        </div>
-
-                        {/* Stylized Bento Thumbnail Accent */}
-                        <div className="flex items-center gap-1.5 opacity-90 shrink-0">
-                          <div
-                            className="w-8 h-10 rounded-lg"
-                            style={{ backgroundColor: proj.accentHex }}
-                          />
-                          <div className="flex flex-col gap-1">
-                            <div
-                              className="w-6 h-4 rounded"
+                        <img
+                          src={proj.previewImage}
+                          alt={proj.name}
+                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                        />
+                        <div
+                          className="absolute inset-0 pointer-events-none"
+                          style={{
+                            background:
+                              'linear-gradient(180deg, rgba(9,11,16,0.48) 0%, rgba(9,11,16,0.06) 46%, rgba(9,11,16,0.68) 100%)',
+                          }}
+                        />
+                        <div className="relative z-10 h-full p-3 flex flex-col justify-between">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold tracking-wide uppercase backdrop-blur-md"
                               style={{
-                                backgroundColor: proj.isDark
-                                  ? 'rgba(255,255,255,0.22)'
-                                  : 'rgba(15,23,42,0.14)',
+                                backgroundColor: 'rgba(15, 23, 42, 0.58)',
+                                color: '#F8FAFC',
+                                border: '1px solid rgba(255,255,255,0.18)',
                               }}
-                            />
-                            <div
-                              className="w-6 h-5 rounded"
+                            >
+                              {proj.brandName}
+                            </span>
+                            <span
+                              className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium backdrop-blur-md"
                               style={{
-                                backgroundColor: proj.isDark
-                                  ? 'rgba(255,255,255,0.14)'
-                                  : 'rgba(15,23,42,0.09)',
+                                backgroundColor: 'rgba(15, 23, 42, 0.58)',
+                                color: '#F8FAFC',
+                                border: '1px solid rgba(255,255,255,0.18)',
                               }}
-                            />
+                            >
+                              {proj.mode === 'stage'
+                                ? `Stage · ${proj.cardCount} cards`
+                                : `${proj.boardCount} Boards`}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold shadow-sm"
+                              style={{ backgroundColor: proj.accentHex, color: '#FFFFFF' }}
+                            >
+                              {proj.category}
+                            </span>
                           </div>
                         </div>
                       </div>
